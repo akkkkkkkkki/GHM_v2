@@ -1,0 +1,8 @@
+# Text Encoder Configuration
+
+load_llm: true
+llm_version: "t5-3b"  # or "t5-large"
+max_text_len: 77
+local_pretrained_path: null  # Optional local snapshot directory for offline loading
+cache_dir: null  # Optional Hugging Face cache root
+local_files_only: false  # When true, never try remote model downloads

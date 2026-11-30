@@ -1,0 +1,10 @@
+# Direct-reconstruction depth ablation. Keep the epoch104 recipe unchanged and
+# add only metric camera-z supervision to the regression pred_cam branch.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_arctic_v2_8gpu_b8_c0ci_go0_transl0
+
+model:
+  pipeline:
+    args:
+      weights:
+        direct_depth_c: 50000.0

@@ -1,0 +1,12 @@
+_base_experiment: 0829_mano_only_overfit_4seq_textrecon_normalinit_dropout01_regdiff_span75
+
+model:
+  model_cfg:
+    text_encoder:
+      load_llm: false
+  pipeline:
+    model_cfg:
+      diffusion:
+        sampler: ddim
+        test_timestep_respacing: "1"
+        ddim_eta: 0.0

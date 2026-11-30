@@ -1,0 +1,10 @@
+# Runtime diagnostic only. Data, model, loss, LR and clipping match the new
+# frame-scene experiment; log every optimizer step for the short smoke run.
+_base_experiment: 0906_xperience_no_show3d_sliding10_frame_scene
+
+logging:
+  log_every_n_steps: 1
+  gradient_norm:
+    enabled: true
+    every_n_steps: 1
+    log_module_norms: true

@@ -1,0 +1,23 @@
+# Diffusion Configuration
+
+# Training
+num_diffusion_timesteps: 1000
+noise_schedule: "cosine"  # "linear" or "cosine"
+schedule_sampler_type: "uniform"  # "uniform" or "loss-second-moment"
+train_timestep_respacing: ""  # Empty string = use all timesteps for training
+sigma_small: true  # Use small sigma for variance
+# Optional optimizer-step curriculum for training timestep sampling. Disabled
+# defaults preserve the legacy sampler exactly; experiments opt in explicitly.
+training_noise_curriculum:
+  enabled: false
+  warmup_steps: 0
+  max_timestep: 999
+
+# Testing
+sampler: "ddim"
+test_timestep_respacing: "100"  # Number of sampling steps
+gen_only_test_timestep_respacing: "50"  # For generation mode
+ddim_eta: 0.0
+
+# Classifier-free guidance
+guidance_param: 2.0  # TODO: Tune this (1.0=no guidance, higher=stronger)

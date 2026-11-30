@@ -1,0 +1,48 @@
+# Continue the best noisy-kp2d checkpoint with corruption calibrated to the
+# shared-detector HaMeR error distribution on HOT3D common70.  The held-out
+# common70 samples are used only to choose corruption magnitudes, never as
+# training samples or targets.
+_base_experiment: 0917_sliding10_no_latentact_kp2d_reconstruction
+
+model:
+  model_cfg:
+    condition_mask:
+      # Keep a no-kp2d branch, but expose most reconstruction samples to the
+      # structured noisy condition during this short continuation.
+      mask_2d_prob:
+        regression: 0.25
+        diffusion: 0.25
+
+      # Local joint noise plus temporally smooth detector/crop errors.  Every
+      # spatial magnitude is relative to that hand's square bbox size.
+      kp2d_noise_scale: 0.04
+      kp2d_temporal_rho: 0.85
+      kp2d_hand_translation_scale: 0.06
+      kp2d_hand_scale_log_std: 0.12
+
+      # Sparse wrong-joint predictions and temporally persistent occlusion.
+      kp2d_outlier_prob: 0.08
+      kp2d_outlier_scale: 0.15
+      kp2d_outlier_temporal_rho: 0.75
+      kp2d_occlusion_prob: 0.04
+      kp2d_occlusion_temporal_rho: 0.90
+      kp2d_joint_mask_prob: 0.03
+
+optimizer:
+  lr: 0.00001
+
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.ClampedCosineAnnealingLR
+    T_max: 100000
+    eta_min: 0.000001
+  interval: step
+  frequency: 1
+
+train:
+  max_steps: 100000
+
+logging:
+  save_top_k: 0
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 10000

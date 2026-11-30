@@ -1,0 +1,35 @@
+# Train the corrected 0902 HOT3D-raw refit configuration from scratch with a
+# new data-view policy. The inherited model is the 0830 relative-C0 baseline;
+# PRoPE stays disabled, and no checkpoint is loaded by the launcher.
+
+_base_experiment: 0902_add_hot3d_raw_refit
+
+data:
+  # Every source is exposed as one virtual set. Sequences longer than 120 are
+  # sliced into 120-frame windows at starts 0, 10, 20, ...; <=120-frame
+  # sequences remain one sample. Temporal tensors and image paths are sliced
+  # with the window instead of being uniformly downsampled.
+  train_sliding_window_override:
+    enabled: true
+    window_size: 120
+    stride: 10
+    include_short: true
+    consistent_text: true
+
+  # EgoDex text contributes only a rotating 37% of each original sequence's
+  # candidate windows per epoch. The full candidate set remains reachable
+  # across epochs. The already-materialized reconstruction EgoDex files stay
+  # at one sample per source sequence.
+  train_epoch_sample_rate_by_source:
+    text120_ego_egodex: 0.37
+
+  # first_img/xyzmap describe source frame zero and do not have per-frame
+  # values to slice. Mask that stale scene branch for later windows; all
+  # genuinely temporal conditions still follow the window.
+  mask_scene_for_nonzero_window_start: true
+
+logging:
+  # Keep one rolling full-state recovery archive. Validation-best checkpoints
+  # are still written by the inherited every-5-epoch callback.
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 10000

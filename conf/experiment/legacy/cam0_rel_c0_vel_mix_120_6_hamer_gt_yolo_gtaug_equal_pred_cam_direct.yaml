@@ -1,0 +1,40 @@
+# Direct-pred_cam training with equal GT, YOLO, and GT-Aug visual sources.
+#
+# Dataset lists and dataset-specific YOLO roots are inherited from the direct
+# YOLO experiment. EgoDex remains excluded. Every returned train sample/window
+# atomically chooses one complete bbox + f_imgseq + mask bundle:
+#   - primary v4 GT: 1/3;
+#   - saved YOLO detector output: 1/3;
+#   - saved GT-Aug output: 1/3.
+#
+# GT-Aug sidecars are read from hamer_gtaug_h5/<dataset>/<split>. Their cached
+# augmentation provenance is p=0.8, scale=[0.6,1.3], center_shift=0.12, and
+# HaMeR rescale=1.333333. YOLO misses retain invalid masks with no GT fallback.
+# Validation stays deterministic and uses YOLO only.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_yolo_pred_cam_direct
+
+data:
+  train_visual_condition:
+    sampling: per_sample
+    choices:
+      - name: gt
+        type: primary
+        probability: 0.3333333333333333
+      - name: yolo
+        type: sidecar
+        probability: 0.3333333333333333
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_gtaug_h5
+        probability: 0.3333333333333333
+        required: true
+
+  val_visual_condition:
+    sampling: per_sample
+    choices:
+      - name: yolo
+        type: sidecar
+        probability: 1.0
+        required: true

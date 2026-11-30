@@ -1,0 +1,146 @@
+# Offline YOLO + HaMeR visual-sidecar experiment.
+#
+# The primary GT HDF5 files still provide MANO/camera/text supervision. For
+# every source below, hamer_yolo_h5 overrides only bbx_xys, f_imgseq,
+# has_bbx_mask, and has_f_imgseq_mask. Materialized 120h5 windows are sliced
+# from their matching full-sequence sidecar through window_start/window_end.
+#
+# IMPORTANT: YOLO-missed hand frames remain zero/invalid in the sidecar. They
+# are not filled with GT boxes, interpolation, or carried detector boxes.
+# Camera/bbox-dependent losses therefore ignore those missed frames. EgoDex is
+# deliberately excluded until its offline detector/HaMeR cache is complete.
+#
+# Sidecar provenance: detector threshold=0.3, detector_bbox_scale=1.0,
+# HaMeR rescale_factor=2.0. Evaluation of this run should use
+# eval_ckpt_shared_detector.py --detector-threshold 0.3.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_v4
+
+data:
+  train_sources:
+    - name: text120_ego_hot3d_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v5_hamer_v4/hot3d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/hot3d
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: text120_ego_oakink2clip_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/oakink2clip
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: text120_ego_taco_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/taco/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/taco
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: text120_ego_hoi4d_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/hoi4d
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: text120_ego_arctic_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/arctic/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/arctic
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: text120_ego_h2o_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/h2o/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/h2o
+      external_imgseq_mode: override
+      external_imgseq_required: true
+
+    - name: recon120_ego_arctic_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/arctic/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/arctic
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: recon120_ego_h2o_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/h2o/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/h2o
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: recon120_ego_hoi4d_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/hoi4d
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: recon120_ego_hot3d_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v5_hamer_v4/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/hot3d
+      external_imgseq_mode: override
+      external_imgseq_required: true
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+    - name: recon120_ego_oakink2clip_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/oakink2clip
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: recon120_ego_oakink2clip_validall_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/oakink2clip_validall/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/oakink2clip
+      external_imgseq_mode: override
+      external_imgseq_required: true
+    - name: recon120_ego_taco_hamer_yolo
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/taco/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/taco
+      external_imgseq_mode: override
+      external_imgseq_required: true
+
+  val_sources:
+    - name: val_recon120_ego_hot3d_hamer_yolo_test
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v5_hamer_v4/hot3d/test
+      max_frames: 120
+      force_no_text: true
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/hamer_yolo_h5/hot3d
+      external_imgseq_mode: override
+      external_imgseq_required: true
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        pred_cam_stats_path: /inspire/hdd/project/robot-dna/ky26130/gen_hand/tmp/pred_cam_stats_hamer_yolo_no_egodex.json
+        pred_cam_stats_key: global

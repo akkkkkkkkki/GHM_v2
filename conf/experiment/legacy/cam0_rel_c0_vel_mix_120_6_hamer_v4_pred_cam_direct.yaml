@@ -1,0 +1,15 @@
+# HaMeR-v4 experiment with direct physical crop-camera prediction.
+#
+# Everything except the pred_cam parameterization is inherited from the v4
+# experiment. This run must start from scratch or resume a checkpoint that was
+# itself trained with pred_cam_parameterization=direct.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_v4
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        pred_cam_parameterization: direct
+        pred_cam_stats_path: null
+        pred_cam_direct_init_s: 10.0

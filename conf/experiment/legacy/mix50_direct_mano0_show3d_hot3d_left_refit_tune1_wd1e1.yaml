@@ -1,0 +1,7 @@
+# One-factor trial: substantially stronger AdamW weight decay.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_tune1_base
+
+optimizer:
+  weight_decay: 0.1
+

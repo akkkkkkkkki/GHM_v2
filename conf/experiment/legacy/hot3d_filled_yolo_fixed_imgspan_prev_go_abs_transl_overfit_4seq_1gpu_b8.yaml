@@ -1,0 +1,55 @@
+# Exact four-sequence train-fit diagnostic for the absolute-C0-translation setup.
+# It keeps the formal model/loss/optimizer/BF16/grouped-clip settings and only
+# narrows HOT3D training to seq_0/7/38/62 and their matching visual sidecars.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_go_abs_transl_egodex_show3d_8gpu_b8
+
+train:
+  num_epochs: 100
+
+runtime:
+  devices: 1
+
+logging:
+  checkpoint_every_n_epochs: 20
+  log_every_n_steps: 1
+  gradient_norm:
+    enabled: true
+    every_n_steps: 1
+    log_module_norms: true
+
+data:
+  train_sources:
+    - name: text120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      visual_condition: &hot3d_overfit_visual_condition
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62_sidecars/yolo
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62_sidecars/gt_aug
+            probability: 0.5
+            required: true
+
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition: *hot3d_overfit_visual_condition
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+
+  val_sources: []
+  train_dataset_weights: null

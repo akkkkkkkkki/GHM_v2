@@ -1,0 +1,18 @@
+# Smaller-batch restart of the two-GPU previous-root local MANO-only experiment.
+# Effective global batch is 32: 2 GPUs x 16 samples/GPU x accumulate 1.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_mano_only_8gpu_b8
+
+train:
+  batch_size: 16
+  accumulate_grad_batches: 1
+  num_workers: 4
+
+runtime:
+  devices: 2
+
+model:
+  pipeline:
+    endecoder:
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_prev_local_delta_mano_only_no_validall_hot3d_left_refit.json
+

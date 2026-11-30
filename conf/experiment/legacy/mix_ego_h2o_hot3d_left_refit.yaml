@@ -1,0 +1,3 @@
+# Deprecated compatibility alias. The intended baseline is
+# mix50_direct_mano0, which includes EgoDex and reconstruction sources.
+_base_experiment: mix50_direct_mano0_hot3d_left_refit

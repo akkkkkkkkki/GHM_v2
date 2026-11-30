@@ -1,0 +1,11 @@
+# Candidate paired branch.  Everything is inherited from the baseline branch;
+# only the absolute c0 rollout-to-GT supervision is strengthened five times.
+
+_base_experiment: hot3d_c0_pair_full_baseline_1gpu_b8_from_e124
+
+model:
+  pipeline:
+    args:
+      weights:
+        global_orient_c0_rollout_chordal: 500.0
+        transl_c0: 5000.0

@@ -1,0 +1,12 @@
+# Strict C0-only memorization test with the formal regression imgspan mask.
+# Keep the fixed eight HOT3D windows and deterministic model path, but restore
+# stochastic f_imgseq span masking (up to three 1--30 frame spans, random hand).
+
+_base_experiment: hot3d_c0_overfit_8win_regression_deterministic_strict_c0_only_1gpu_b8
+
+model:
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.75

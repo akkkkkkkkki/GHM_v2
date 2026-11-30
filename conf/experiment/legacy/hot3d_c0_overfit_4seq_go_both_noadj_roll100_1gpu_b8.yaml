@@ -1,0 +1,11 @@
+# Factorial F: exact 100-epoch counterpart of D with only the rollout-GT
+# weight changed from 10 to 100.  This isolates whether the old collapse came
+# from an over-strong cumulative rollout objective.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_both_noadj_roll10_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      weights:
+        global_orient_c0_rollout_chordal: 100.0

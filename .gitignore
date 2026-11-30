@@ -1,0 +1,45 @@
+# Python bytecode & packaging
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Machine-local config overrides
+conf/config.local.yaml
+
+# External / symlinked large read-only assets & checkpoints
+checkpoint
+checkpoint/
+thirdparty
+thirdparty/
+common
+common/
+assets/*
+!assets/norm_stats/
+!assets/norm_stats/**
+hamer/_DATA
+
+# Outputs, logs, caches, and runtime artifacts
+outputs/
+eval_out/
+eval_out_*/
+ablation_out/
+debug_outputs/
+logs/
+reports/
+visualizations/
+tmp/
+.cache/
+.sii/
+
+# Backup & large visualization binaries
+*.orig
+*.rej
+*.rrd
+*.ply
+*.tar.gz
+*.log
+*.pid
+*.pids
+*.status
+*.exit_code

@@ -1,0 +1,17 @@
+# Online DA3 scene conditioning plus random-tail sampling for text-generation
+# training sources. Reconstruction sources and validation keep their existing
+# sampling behavior.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_egodex_show3d_8gpu_b8
+
+model:
+  model_cfg:
+    online_da3:
+      enabled: true
+
+data:
+  train_random_tail_before_downsample_for_text: true
+  train_random_tail_epoch_sampling_for_text:
+    enabled: true
+    stride_frames: 120
+    max_samples_per_sequence: null

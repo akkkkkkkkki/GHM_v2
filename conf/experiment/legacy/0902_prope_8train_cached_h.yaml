@@ -1,0 +1,54 @@
+# Eight-H-GPU full-data PRoPE training with persistent frozen-DINO features.
+#
+# The LMDB is populated once by script/precompute_full_image_dino.py. Training
+# ranks read it directly; Linux page cache becomes a shared, reclaimable soft
+# cache across all eight processes. DINO remains loaded only for the separate
+# first-frame RGB+XYZ scene branch, preserving the original model semantics.
+
+_base_experiment: 0902_prope
+
+train:
+  batch_size: 8
+  accumulate_grad_batches: 1
+  num_workers: 4
+
+runtime:
+  devices: 8
+
+val:
+  batch_size: 8
+  check_val_every_n_epoch: 10
+
+logging:
+  log_every_n_steps: 10
+  progress_refresh_rate: 10
+  save_top_k: 2
+  checkpoint_every_n_epochs: 10
+  recovery_checkpoint_interval_minutes: 60
+
+model:
+  pipeline:
+    # Match 0902_rel_cam_loss_rebalanced for this full-data PRoPE run.
+    args:
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        delta_global_orient_prev_chordal: 1000.0
+        global_orient_c0_rollout_chordal: 10.0
+        transl_c0: 1000.0
+    scene_encoder:
+      load_dinov2: true
+  model_cfg:
+    full_image_condition:
+      feature_backend: sidecar
+      sidecar_path: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/full_image_dino/0902_prope_dinov2_vitl14_224_grid4_bf16.lmdb
+      sidecar_dtype: bf16
+      sidecar_map_gib: 512
+      sidecar_pin_memory: true
+      # Used by the one-time offline builder; ignored by cached training.
+      encoder_batch_size: 256
+      decode_workers: 16
+      video_decode_group_size: 16

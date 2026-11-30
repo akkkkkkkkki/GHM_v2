@@ -1,0 +1,48 @@
+# Deterministic eight-window C0-rollout memorization check for the
+# adjacent-GO-delta + absolute-C0-translation representation.
+
+_base_experiment: hot3d_c0_overfit_8win_regression_deterministic_full_c0gt10x_1gpu_b8
+
+model:
+  pipeline:
+    endecoder:
+      encode_type: cam0_prev_go_abs_transl
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_prev_go_abs_transl_mano_only_no_validall_hot3d_left_refit.json
+
+runtime:
+  precision: "bf16-mixed"
+
+train:
+  gradient_clip: 0.0
+  grouped_gradient_clip:
+    enabled: true
+    every_n_steps: 1
+    pred_cam_head_max_norm: 0.5
+    other_max_norm: 1.0
+
+data:
+  train_sources:
+    - &fixed_abs_recon_source
+      name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62_sidecars/yolo
+            probability: 1.0
+            required: true
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+
+  val_sources:
+    - *fixed_abs_recon_source
+
+  train_dataset_weights: null

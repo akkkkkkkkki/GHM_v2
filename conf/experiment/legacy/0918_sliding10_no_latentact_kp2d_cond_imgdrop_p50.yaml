@@ -1,0 +1,19 @@
+# Extend the 0917 noisy-kp2d reconstruction recipe with an explicit
+# geometry-plus-scene training state. After kp2d dropout, samples that still
+# have kp2d drop the entire f_imgseq condition with probability 0.5. Scene,
+# cliffcam, and camera remain available.
+_base_experiment: 0917_sliding10_no_latentact_kp2d_reconstruction
+
+model:
+  model_cfg:
+    condition_mask:
+      mask_f_imgseq_when_kp2d_kept_prob:
+        regression: 0.5
+        diffusion: 0.5
+      # Make the intended kp2d + cliffcam + camera + scene state explicit.
+      mask_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_text_scene_prob:
+        regression: 0.0
+        diffusion: 0.0

@@ -1,0 +1,21 @@
+# Loss-only ablation for the late common70 regression collapse.
+# Restore the scale selected by the earlier four-sequence Jacobian study:
+# direct adjacent-GT GO=1000, accumulated rollout-GT GO=10, transl-C0=1000.
+# The formal relative-C0 baseline instead used 0/1000/10000, respectively.
+# Also keep accumulated rollout supervision off random-t diffusion predictions
+# and decay the remaining diffusion translation objective with noise level.
+
+_base_experiment: 0830_rel_cam_full_normal
+
+model:
+  pipeline:
+    args:
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        delta_global_orient_prev_chordal: 1000.0
+        global_orient_c0_rollout_chordal: 10.0
+        transl_c0: 1000.0

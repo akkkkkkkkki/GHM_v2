@@ -1,0 +1,11 @@
+# cam0_rel_c0_vel motion representation overlay.
+
+model:
+  pipeline:
+    endecoder:
+      encode_type: cam0_rel_c0_vel
+      stats_path: /inspire/hdd/project/robot-dna/ky26130/gen_hand/tmp/mano_latent_stats_cam0_rel_c0_vel.json
+      stats_key: global
+    args:
+      weights:
+        transl_c0: 10.0

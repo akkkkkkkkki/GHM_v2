@@ -1,0 +1,12 @@
+_base_experiment: 0829_hot3d_only_normal_transl_tweight
+
+model:
+  model_cfg:
+    text_encoder:
+      load_llm: false
+  pipeline:
+    model_cfg:
+      diffusion:
+        sampler: ddim
+        test_timestep_respacing: "5"
+        ddim_eta: 0.0

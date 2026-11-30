@@ -1,0 +1,43 @@
+# Stabilized HOT3D-only full-image PRoPE candidate.
+#
+# This intentionally inherits the existing HOT3D-only PRoPE experiment instead
+# of the 15-source stabilized experiment.  The camera statistics below cover
+# the exact HOT3D training-item distribution: for each of 1,112 150-frame clips,
+# one uniformly downsampled text120 item plus two reconstruction windows at
+# starts 0 and 30 (3,336 items / 400,320 valid camera frames).
+
+_base_experiment: 0830_rel_cam_full_normal_hot3d_full_image_prope_8gpu
+
+model:
+  pipeline:
+    args:
+      # Keep the strong accumulated-orientation rollout supervision away from
+      # random-t diffusion predictions.
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      # Restore the earlier Jacobian-balanced C0 supervision scale.  The
+      # inherited formal baseline is 0/1000/10000 for these three terms.
+      weights:
+        delta_global_orient_prev_chordal: 1000.0
+        global_orient_c0_rollout_chordal: 10.0
+        transl_c0: 1000.0
+
+  model_cfg:
+    camera_condition_embedding_scale: 0.1
+    norm_attr_stats:
+      f_cam_angvel:
+        mean: [0.9178798132, -0.0011606168, 0.0070493209, 0.0033467459, 0.9466485142, 0.0357757156]
+        std: [0.1726865248, 0.2359353106, 0.2682526870, 0.2331400651, 0.1044800029, 0.1931194628]
+      f_cam_tvel:
+        mean: [0.0037760881, 0.0172436681, -0.0007546313]
+        std: [0.1266725382, 0.0874390844, 0.1243371042]
+    norm_attr_clip:
+      f_cam_angvel: 5.0
+      f_cam_tvel: 5.0
+    condition_mask:
+      mask_cam_no_text_prob:
+        regression: 0.3
+        diffusion: 0.3

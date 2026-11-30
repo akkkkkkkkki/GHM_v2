@@ -1,0 +1,14 @@
+# Controlled local-microbatch diagnostic against diagnostic_microbatch_b8_acc8_1gpu.
+# Both runs use one GPU, effective batch 64, seed 42, and bucket_size 640.
+_base_experiment: diagnostic_microbatch_hot3d_base
+
+train:
+  batch_size: 32
+  accumulate_grad_batches: 2
+  num_workers: 0
+
+runtime:
+  devices: 1
+
+logging:
+  log_every_n_steps: 1

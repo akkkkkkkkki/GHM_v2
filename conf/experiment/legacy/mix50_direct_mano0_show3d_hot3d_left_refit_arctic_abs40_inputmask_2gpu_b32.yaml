@@ -1,0 +1,8 @@
+# Same ablation, replacing only ARCTIC with staged abs40/min60 data/sidecars.
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_arctic_abs40_2gpu_b32
+
+model:
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask: null
+      f_imgseq_supervision_policy: input

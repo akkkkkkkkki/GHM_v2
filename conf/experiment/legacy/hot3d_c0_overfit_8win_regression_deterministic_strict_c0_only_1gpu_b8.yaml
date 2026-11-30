@@ -1,0 +1,31 @@
+# Strict deterministic C0-only memorization test.
+# Fixed eight reconstruction windows, regression only, fixed YOLO condition,
+# no dropout or condition masking. Keep the compatible 230-D output layout but
+# exclude moving-camera orientation and all pred_cam/ci losses.
+
+_base_experiment: hot3d_c0_overfit_8win_regression_deterministic_full_c0gt10x_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      simple_exclude_fields:
+        - global_orient_c_r6d
+      weights:
+        simple: 1000.0
+        cr_j3d: 0.0
+        cr_verts3d: 0.0
+        transl_c: 0.0
+        direct_depth_c: 0.0
+        j2d: 0.0
+        verts2d: 0.0
+        global_orient_c: 0.0
+        delta_global_orient_c0_chordal: 0.0
+        delta_global_orient_prev_chordal: 0.0
+        global_orient_c0_rollout_chordal: 1000.0
+        go_c0_to_ci_consistency: 0.0
+        transl_c0_to_ci_consistency: 0.0
+        transl_w: 0.0
+        transl_c0: 10000.0
+        touch: 0.0
+        pred_gv_go_transl_c0: 0.0
+        anatomy: 0.0

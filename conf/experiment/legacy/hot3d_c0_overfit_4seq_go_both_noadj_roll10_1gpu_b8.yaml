@@ -1,0 +1,12 @@
+# Factorial D: both branches use the GO pseudo-teacher, but direct adjacent-GT
+# supervision is removed.  D minus E isolates the diffusion teacher without a
+# strong adjacent anchor; C minus D isolates the adjacent-GT anchor.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_split_gtadj_balanced_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      go_consistency_modes: [regression, diffusion]
+      weights:
+        delta_global_orient_prev_chordal: 0.0

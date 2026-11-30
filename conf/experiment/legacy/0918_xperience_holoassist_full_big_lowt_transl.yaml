@@ -1,0 +1,13 @@
+# Single-variable follow-up to the 0917 Full-big recipe. Keep the complete
+# data/model/masking/loss setup and restore the decoded absolute-C0
+# translation schedule used by the original MLP8 baseline: full weight near
+# diffusion t=0, decaying to 0.1x at the noisiest timestep.
+_base_experiment: 0917_xperience_holoassist_full_big_no_latentact
+
+model:
+  pipeline:
+    args:
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0

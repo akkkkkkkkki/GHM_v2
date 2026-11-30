@@ -1,0 +1,63 @@
+# Mixed-domain continuation from the selected full-data checkpoint.
+#
+# Keep every training source from the 0912 Xperience+HoloAssist baseline and
+# append the 263 HOT3D clips outside HandFlow's frozen common70.  The common70
+# clips are never used for training, validation, or checkpoint selection.
+_base_experiment: 0912_xperience_holoassist_lr_warmup4k_min5e5
+
+data:
+  _append_train_sources:
+    - name: recon120_ego_hot3d_handflow_train263_refit
+      # Symlink view over the refit test packages with common70 removed.  The
+      # leaf stays named `test` so the loader selects test-split sidecars.
+      data_dir: ${oc.env:HOT3D_HANDFLOW_TRAIN263_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/hot3d_refit_handflow_train263_20260918}/hot3d/test
+      max_frames: 120
+      force_no_text: true
+      # Each 150-frame package contains a scene anchored at frame zero.  Keep
+      # it for the start-zero crop and do not mislabel later 120-frame crops
+      # with that same static scene.
+      mask_scene_for_nonzero_window_start: true
+      text_stripped_prob: null
+      epoch_sample_rate: 1.0
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: shared_yolo
+            type: sidecar
+            root: ${oc.env:HOT3D_SHARED_YOLO_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2}
+            probability: 1.0
+            required: true
+
+  # The inherited validation split contains the complete HOT3D test set, so it
+  # would include common70.  This is a fixed 100k-step endpoint comparison and
+  # deliberately performs no validation/test-based checkpoint selection.
+  val_sources: []
+  val_data_dirs: []
+  val_datasets: []
+
+  # Preserve all inherited frame-scene routes and add only the new source.  A
+  # DA3 lookup would collide on seq_N ids between HOT3D train and test; these
+  # packages already carry their own static environment scene.  The per-source
+  # mask above limits that scene to the start-zero crop.
+  sliding_scene:
+    sources:
+      recon120_ego_hot3d_handflow_train263_refit: {backend: existing_static}
+
+optimizer:
+  lr: 0.00001
+
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.ClampedCosineAnnealingLR
+    T_max: 100000
+    eta_min: 0.000001
+  interval: step
+  frequency: 1
+
+train:
+  max_steps: 100000
+
+logging:
+  save_top_k: 0
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 10000

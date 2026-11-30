@@ -1,0 +1,33 @@
+# Fast one-sequence form of the e159 parameter-gradient probe.  The fixture
+# contains symlinks to seq_536 and its two existing HaMeR sidecars under
+# outputs/diagnostics/parameter_jacobian_fixture; no dataset content is copied.
+
+_base_experiment: 0830_hot3d_only_cam_rel_fit_parameter_jacobian_probe
+
+logging:
+  log_every_n_steps: 1
+
+data:
+  train_sources:
+    # Force the reconstruction/no-text path so the formal mask_cam_prob=1.0
+    # policy does not intentionally remove camera conditioning.
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/outputs/diagnostics/parameter_jacobian_fixture/main/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/outputs/diagnostics/parameter_jacobian_fixture/yolo
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/outputs/diagnostics/parameter_jacobian_fixture/gtaug
+            probability: 0.5
+            required: true
+  val_sources: []
+  train_dataset_weights: null

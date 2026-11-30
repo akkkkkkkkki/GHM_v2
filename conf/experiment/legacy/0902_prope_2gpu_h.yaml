@@ -1,0 +1,16 @@
+# Two-H-GPU launcher configuration for the complete 0902 PRoPE data mix.
+#
+# Keep all 16 train sources (including HOT3D raw), both validation sources,
+# losses, optimizer, and scheduler identical to 0902_prope.  H100 memory lets
+# each rank use batch 32 directly, preserving an effective global batch of 64
+# without gradient accumulation.
+
+_base_experiment: 0902_prope
+
+train:
+  batch_size: 32
+  accumulate_grad_batches: 1
+  num_workers: 15
+
+runtime:
+  devices: 2

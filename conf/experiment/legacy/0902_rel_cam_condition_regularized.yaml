@@ -1,0 +1,30 @@
+# Relative-C0 camera stabilization ablation.
+#
+# Keep the 0830 data, losses, optimizer, and normal regression input fixed.
+# Change only the distribution/strength of the relative camera condition:
+#   1. standardize the accumulated pose using a dataset-size-weighted sample
+#      of the 15 training sources (192 windows; estimated 113,332 items),
+#   2. reduce the post-embedder camera gain to match the observed adjacent
+#      camera/image feature ratio,
+#   3. drop camera on 30% of no-text reconstruction samples so it cannot become
+#      an always-on reconstruction shortcut.
+
+_base_experiment: 0830_rel_cam_full_normal
+
+model:
+  model_cfg:
+    camera_condition_embedding_scale: 0.1
+    norm_attr_stats:
+      f_cam_angvel:
+        mean: [0.9896638005, -0.0066819401, -0.0010885097, 0.0090295524, 0.9940402680, 0.0051260421]
+        std: [0.0542718394, 0.0763303596, 0.1083881251, 0.0811893347, 0.0216651780, 0.0686659991]
+      f_cam_tvel:
+        mean: [0.0016277161, 0.0042723612, 0.0074249082]
+        std: [0.0533070003, 0.0334790458, 0.0496096257]
+    norm_attr_clip:
+      f_cam_angvel: 5.0
+      f_cam_tvel: 5.0
+    condition_mask:
+      mask_cam_no_text_prob:
+        regression: 0.3
+        diffusion: 0.3

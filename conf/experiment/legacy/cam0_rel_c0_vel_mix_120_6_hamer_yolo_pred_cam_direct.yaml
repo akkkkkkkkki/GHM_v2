@@ -1,0 +1,19 @@
+# Direct-pred_cam variant of the offline YOLO + HaMeR experiment.
+#
+# All datasets, YOLO/HaMeR sidecars, detector masks, and loss settings are
+# inherited unchanged from cam0_rel_c0_vel_mix_120_6_hamer_yolo. The camera
+# head directly predicts physical (s, tx, ty), so no pred_cam statistics or
+# stats-affine de-normalization are used.
+#
+# Start this experiment from scratch, or resume only a checkpoint trained with
+# the same direct parameterization.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_yolo
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        pred_cam_parameterization: direct
+        pred_cam_stats_path: null
+        pred_cam_direct_init_s: 10.0

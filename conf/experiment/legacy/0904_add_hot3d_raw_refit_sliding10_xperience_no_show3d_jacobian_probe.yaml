@@ -1,0 +1,28 @@
+# Diagnostic-only replay of the XP/no-SHOW3D data mix from a compatible
+# checkpoint. It measures exact weighted per-loss parameter gradients and
+# pairwise cosines; it is not a training recipe.
+
+_base_experiment: 0904_add_hot3d_raw_refit_sliding10_xperience_no_show3d
+
+model:
+  model_cfg:
+    loss_parameter_jacobian:
+      enabled: true
+      every_n_steps: 1
+      modes: [regression, diffusion]
+      losses:
+        - simple_loss
+        - cr_j3d_loss
+        - cr_verts3d_loss
+        - transl_c_loss
+        - j2d_loss
+        - verts2d_loss
+        - global_orient_c0_rollout_chordal_loss
+        - transl_c0_loss
+        - go_c0_to_ci_consistency_loss
+        - transl_c0_to_ci_consistency_loss
+      groups: [last_block, xstart_head, pred_cam_head, camera_embedder]
+
+logging:
+  # Short probes need every sampled batch written to the event file.
+  log_every_n_steps: 1

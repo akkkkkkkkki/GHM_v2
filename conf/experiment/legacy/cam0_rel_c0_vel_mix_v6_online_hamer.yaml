@@ -1,0 +1,239 @@
+# Canonical v6 experiment: no cached f_imgseq anywhere in the dataset.
+#
+# Data bbox: GT MANO-21 tight square * 1.5.
+# HaMeR rescale stage: augmented data bbox * 4/3 = GT tight square * 2.
+# HaMeR's common 192:256 BBOX_SHAPE aspect adjustment is applied after this
+# (and was also present in the old factor-2 HOT3D run).
+# The 4/3 factor is global and is not selected from image resolution/dataset.
+
+train:
+  batch_size: 64
+  num_epochs: 500
+  num_workers: 15
+  gradient_clip: 1.0
+  # First 80G run keeps the original effective batch directly. If model memory
+  # is tight, lower train.batch_size and compensate here; HaMeR's own inference
+  # microbatch is controlled independently by online_hamer.batch_size.
+  accumulate_grad_batches: 1
+
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 5
+
+logging:
+  checkpoint_every_n_epochs: 5
+
+runtime:
+  devices: 2
+  precision: "16-mixed"
+
+paths:
+  checkpoint_dir: null
+
+data:
+  source_root: null
+  train_source_root: null
+  val_source_root: null
+  train_sources:
+    # Text/generation mixture: one uniformly sampled <=120-frame view per full
+    # sequence, matching the previous experiment's source roles.
+    - name: text120_v6_hot3d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/hot3d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_v6_oakink2clip
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/oakink2clip/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_v6_taco
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/taco/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_v6_hoi4d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/hoi4d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_v6_arctic
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/arctic/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_v6_h2o
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/h2o/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_v6_egodex
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/egodex/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+
+    # Reconstruction mixture: online views over the same full v6 sequences.
+    # The old materialized 120h5 copies are no longer needed.
+    - name: recon120_v6_arctic
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/arctic/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window: &window120
+        enabled: true
+        window_size: 120
+        stride: 120
+        include_short: true
+    - name: recon120_v6_h2o
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/h2o/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window: *window120
+    - name: recon120_v6_hoi4d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/hoi4d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window: *window120
+    - name: recon120_v6_hot3d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+    - name: recon120_v6_oakink2clip
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/oakink2clip/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window: *window120
+    - name: recon120_v6_oakink2clip_validall
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/oakink2clip_validall/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window: *window120
+    - name: recon120_v6_taco
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/taco/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window: *window120
+    - name: recon120_v6_egodex
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/egodex/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window: *window120
+
+  val_sources:
+    - name: val_recon120_v6_hot3d_test
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v6/hot3d/test
+      max_frames: 120
+      force_no_text: true
+
+  train_datasets: []
+  val_datasets: []
+  train_data_dirs: []
+  val_data_dirs: []
+  train_dataset_weights: null
+  force_no_text: null
+  text_stripped_prob: null
+
+model:
+  model_cfg:
+    # 在线encode hamer的配置
+    online_hamer:
+      enabled: true
+      run_during_eval: true
+      checkpoint: /inspire/hdd/project/robot-dna/ky26130/HandFlow/weights/hamer_official/_DATA/hamer_ckpts/checkpoints/hamer.ckpt
+      # Stored bbox is tight*1.5; 4/3 restores the chosen tight*2 HaMeR crop.
+      rescale_factor: 1.3333333333333333
+      batch_size: 64
+      preprocess_backend: torch
+      # Feature validation against the reference path: cosine mean 0.99999446,
+      # minimum 0.99951071. Bilinear crop remains; only pre-blur is omitted.
+      gaussian_mode: off
+      # Full 120-frame ViT-H encoding profiles at ~294s/rank. Encode 16 anchors
+      # (including the final frame) and linearly fill the remaining tokens.
+      temporal_stride: 8
+      # FP16 falls back to an unsupported cuDNN plan on the current HaMeR
+      # backbone and profiles slower than FP32; keep the measured fast path.
+      amp_dtype: none
+      video_workers: 8
+      video_prefetch_buffer: 16
+      missing_image_policy: error
+      image_paths_required: true
+
+    # One detector-like bias is sampled per sequence/hand and shared by every
+    # frame.  The range is calibrated from sequence-level WiLoR/YOLO boxes:
+    # detector/v6-size q05/q50/q95 = 0.613/0.837/1.220, with normalized center
+    # offsets reaching about 0.12 at q05/q95.  Keep 20% clean clips.
+    bbx_augmentation:
+      enabled: true
+      probability: 0.8
+      scale_min: 0.6
+      scale_max: 1.3
+      center_shift_factor: 0.12
+
+    test_mode: generation
+    train_modes:
+      - regression
+      - diffusion
+    val_loss_tasks:
+      regression: reconstruction
+      diffusion: generation
+    condition_mask:
+      mask_text_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.2
+      mask_cam_prob: 1.0
+      mask_2d_prob:
+        regression: 1.0
+        diffusion: 1.0
+      mask_wrist_prob:
+        regression: 0.0
+        diffusion: 0.5
+      mask_img_prob: 0.5
+  pipeline:
+    endecoder:
+      encode_type: cam0_rel_c0_vel
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_rel_c0_vel_ego_no_egodex.json
+      stats_key: global
+    model_cfg:
+      denoiser:
+        pred_cam_stats_path: /inspire/hdd/project/robot-dna/ky26130/gen_hand/tmp/pred_cam_stats_v6_bbxaug.json
+        pred_cam_stats_key: global
+        context_ca_strategy: "split"
+        coord_token_mode: append_text
+    args:
+      diffusion_xstart_mix:
+        enabled: false
+      diffusion_t_loss_weight:
+        enabled: false
+      regression_input_type: "zero"
+      simple_gate_go_c_by_f_imgseq: true
+      weights:
+        transl_c: 100.0
+        transl_c0: 1000.0
+        transl_w: 0.0
+        cr_verts3d: 100000.0
+        verts2d: 1000.0
+        touch: 0.0
+    scene_encoder:
+      resize_short_side: 112

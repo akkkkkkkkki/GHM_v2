@@ -1,0 +1,23 @@
+# 2026-08-30 formal full-dataset experiment.
+#
+# This is the 0828_full_dataset_normal configuration with the complete
+# inherited 15-source data mix. The only modeling change is that the camera
+# condition contains each frame's accumulated Ci-to-window-C0 relative pose
+# instead of adjacent camera velocity.
+
+_base_experiment: 0828_full_dataset
+
+model:
+  pipeline:
+    args:
+      regression_input_type: normal
+
+  model_cfg:
+    camera_condition_mode: relative_c0_pose
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          max_drop_nframes: 60
+
+# Intentionally no data override: inherit all 15 train sources and validation
+# sources from 0828_full_dataset.

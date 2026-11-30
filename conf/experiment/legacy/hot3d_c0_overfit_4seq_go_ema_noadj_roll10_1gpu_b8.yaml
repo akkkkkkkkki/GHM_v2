@@ -1,0 +1,14 @@
+# Factorial H: exact counterpart of D (moving diffusion GO teacher), except the
+# diffusion direct-GO target comes from a 0.99 EMA denoiser. Regression keeps
+# the existing detached same-step teacher. Adjacent GT stays off so the teacher
+# effect is not hidden by the strong direct adjacent anchor.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_both_noadj_roll10_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      go_consistency_diffusion_teacher:
+        mode: ema
+        ema_decay: 0.99
+        match_student_rng: true

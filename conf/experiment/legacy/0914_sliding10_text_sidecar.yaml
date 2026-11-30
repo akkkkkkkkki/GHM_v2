@@ -1,0 +1,30 @@
+# Opt-in sliding-window text-coordinate experiment on the joint-infill recipe.
+# The source H5 and existing scene sidecars stay untouched.  Each text sample
+# reads one coordinate row at its window start, rewrites the numeric coordinates
+# in the selected prompt, and loads the T5 embedding encoded from that exact
+# string. Missing/legacy-only rows fall back to the paired without-coordinate
+# prompt. Reconstruction sources remain text-free.
+_base_experiment: 0913_xperience_holoassist_delta_go_joint_infill
+
+data:
+  train_coordinate_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_coord_v1
+  train_coordinate_sidecar_missing_policy: disable_coord
+  train_coordinate_text_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_coord_text_v1
+  train_coordinate_text_sidecar_missing_policy: disable_coord
+  train_coordinate_text_mode: aligned_coord_text
+  val_coordinate_sidecar_root: null
+  val_coordinate_text_sidecar_root: null
+  val_coordinate_text_mode: "off"
+
+model:
+  model_cfg:
+    # Explicit generation/text sources contribute diffusion loss only. The
+    # force_no_text reconstruction sources retain regression + diffusion for
+    # the inherited joint-infill objective.
+    generation_sources_diffusion_only: true
+  pipeline:
+    model_cfg:
+      denoiser:
+        # This preserves 0910's dual conditioning: aligned numeric text/T5 and
+        # the existing coordinate token describe the same window-start frame.
+        coord_token_mode: append_text

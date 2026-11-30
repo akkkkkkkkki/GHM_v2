@@ -1,0 +1,17 @@
+# Same checkpoint, sample, seed and parameter-gradient measurement as the
+# single-sequence formal-weight probe, with only the proposed C0 loss balance.
+
+_base_experiment: 0830_hot3d_single_seq_parameter_jacobian_probe
+
+model:
+  pipeline:
+    args:
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        delta_global_orient_prev_chordal: 1000.0
+        global_orient_c0_rollout_chordal: 10.0
+        transl_c0: 1000.0

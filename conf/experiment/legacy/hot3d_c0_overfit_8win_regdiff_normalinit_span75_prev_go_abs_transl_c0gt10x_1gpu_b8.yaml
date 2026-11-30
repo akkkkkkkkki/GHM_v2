@@ -1,0 +1,11 @@
+# Controlled ablation of the successful four-sequence/eight-window joint
+# regression+diffusion memorization run.  The only model/config difference is
+# that the regression branch starts from normalized Gaussian noise instead of
+# an all-zero latent.
+
+_base_experiment: hot3d_c0_overfit_8win_regdiff_span75_prev_go_abs_transl_c0gt10x_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      regression_input_type: normal

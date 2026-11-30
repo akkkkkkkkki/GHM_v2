@@ -1,0 +1,13 @@
+# Single-variable follow-up to the balanced GO experiment.
+# Replace one global max-norm clip with disjoint camera-head and other-parameter
+# clips; keep the optimizer, learning rate, and every loss weight unchanged.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_split_gtadj_balanced_1gpu_b8
+
+train:
+  gradient_clip: 0.0
+  grouped_gradient_clip:
+    enabled: true
+    every_n_steps: 1
+    pred_cam_head_max_norm: 0.5
+    other_max_norm: 1.0

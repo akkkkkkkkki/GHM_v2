@@ -1,0 +1,11 @@
+# Orientation-only c0-to-ci consistency ablation.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_arctic_v2_8gpu_b8_c0ci_go0_transl0
+
+model:
+  pipeline:
+    args:
+      weights:
+        go_c0_to_ci_consistency: 1000.0
+        transl_c0_to_ci_consistency: 0.0
+

@@ -1,0 +1,10 @@
+# T6: only disable artificial consecutive input gaps in both modes.
+_base_experiment: 1106_rebuttal_full_big_frozen
+model:
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.0
+        diffusion:
+          drop_prob: 0.0

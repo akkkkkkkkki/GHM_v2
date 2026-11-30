@@ -1,0 +1,124 @@
+# Mix reconstruction training on materialized 120-frame no-text HDF5 windows.
+
+train:
+  batch_size: 64
+  num_epochs: 500
+  num_workers: 15
+  gradient_clip: 1.0
+  accumulate_grad_batches: 1
+
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 5
+
+logging:
+  checkpoint_every_n_epochs: 5
+
+runtime:
+  devices: 2
+  precision: "16-mixed"
+
+paths:
+  checkpoint_dir: null
+
+data:
+  source_root: null
+  train_source_root: null
+  val_source_root: null
+  train_sources:
+    - name: ego120_arctic
+      data_dir: /inspire/hdd/global_user/ky26130/120h5/ego/arctic/train
+      force_no_text: true
+    - name: ego120_h2o
+      data_dir: /inspire/hdd/global_user/ky26130/120h5/ego/h2o/train
+      force_no_text: true
+    - name: ego120_hoi4d
+      data_dir: /inspire/hdd/global_user/ky26130/120h5/ego/hoi4d/train
+      force_no_text: true
+    - name: ego120_hot3d
+      data_dir: /inspire/hdd/global_user/ky26130/120h5/ego/hot3d/train
+      force_no_text: true
+      # sliding_window:
+      #   enabled: true
+      #   window_size: 120
+      #   stride: 1
+      #   include_short: false
+    - name: ego120_oakink2clip_validall
+      data_dir: /inspire/hdd/global_user/ky26130/120h5/ego/oakink2clip_validall/train
+      force_no_text: true
+    - name: ego120_taco
+      data_dir: /inspire/hdd/global_user/ky26130/120h5/ego/taco/train
+      force_no_text: true
+    - name: ego120_egodex
+      data_dir: /inspire/hdd/global_user/ky26130/120h5/ego/egodex/train
+      force_no_text: true
+  # These validation sources point to the same materialized train split because
+  # this offline reconstruction batch intentionally only has train windows.
+  # Keeping a tiny validation pass avoids checkpoint-monitor issues.
+  val_sources:
+    - name: val_ego120_hot3d_test
+      data_dir: /inspire/hdd/global_user/ky26130/ego/hot3d/test
+      force_no_text: true
+  train_datasets: []
+  val_datasets: []
+  train_data_dirs: []
+  val_data_dirs: []
+  train_dataset_weights: null
+  force_no_text: true
+  text_stripped_prob: null
+
+model:
+  model_cfg:
+    test_mode: reconstruction
+    train_modes:
+      - regression
+      - diffusion
+    val_loss_tasks:
+      regression: reconstruction
+      diffusion: reconstruction
+    condition_mask:
+      mask_text_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 1.0
+      mask_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.2
+      mask_cam_prob: 1.0
+      mask_2d_prob:
+        regression: 1.0
+        diffusion: 1.0
+      mask_wrist_prob:
+        regression: 0.0
+        diffusion: 0.5
+      mask_img_prob: 0.0
+  pipeline:
+    endecoder:
+      encode_type: cam0_vel
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_vel_120h5_ego_nomano_filtered.json
+      stats_key: global
+    model_cfg:
+      denoiser:
+        pred_cam_stats_key: global
+        context_ca_strategy: "split"
+        coord_token_mode: append_text
+    args:
+      diffusion_xstart_mix:
+        enabled: false
+      diffusion_t_loss_weight:
+        enabled: false
+      regression_input_type: "zero"
+      weights:
+        transl_c: 100.0
+        transl_c0: 1000.0
+        transl_w: 0.0
+        cr_verts3d: 100000.0
+        verts2d: 1000.0
+        touch: 0.0
+    scene_encoder:
+      resize_short_side: 112

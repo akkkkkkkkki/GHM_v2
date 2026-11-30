@@ -1,0 +1,37 @@
+# Single-sequence, single-GPU smoke for the formal loss-rebalanced PRoPE run.
+# It exercises the fixed legacy scene branch and full-image PRoPE together.
+
+_base_experiment: 0902_rel_cam_hot3d_full_image_prope_loss_rebalanced_8gpu
+
+train:
+  batch_size: 1
+  num_workers: 0
+
+runtime:
+  devices: 1
+
+logging:
+  log_every_n_steps: 1
+
+data:
+  train_sources:
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/outputs/diagnostics/parameter_jacobian_fixture/main/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/outputs/diagnostics/parameter_jacobian_fixture/yolo
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/outputs/diagnostics/parameter_jacobian_fixture/gtaug
+            probability: 0.5
+            required: true
+  val_sources: []
+  train_dataset_weights: null

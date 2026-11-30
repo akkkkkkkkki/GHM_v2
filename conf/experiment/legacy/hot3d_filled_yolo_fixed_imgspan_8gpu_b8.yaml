@@ -1,0 +1,13 @@
+# Eight-GPU counterpart of hot3d_filled_yolo_fixed_imgspan_2gpu_b8_acc4.
+# 8 GPUs * micro-batch 8/GPU * accumulate 1 = effective global batch 64.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_2gpu_b8_acc4
+
+train:
+  batch_size: 8
+  accumulate_grad_batches: 1
+  # Keep total HDF5 workers bounded when scaling from 2 to 8 ranks.
+  num_workers: 4
+
+runtime:
+  devices: 8

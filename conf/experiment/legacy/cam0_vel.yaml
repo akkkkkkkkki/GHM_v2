@@ -1,0 +1,11 @@
+# cam0_vel motion representation overlay.
+
+model:
+  pipeline:
+    endecoder:
+      encode_type: cam0_vel
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_vel.json
+      stats_key: global
+    args:
+      weights:
+        transl_c0: 10.0

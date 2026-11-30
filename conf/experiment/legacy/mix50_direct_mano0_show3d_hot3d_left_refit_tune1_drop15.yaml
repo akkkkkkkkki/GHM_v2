@@ -1,0 +1,13 @@
+# One-factor trial: raise every active trainable-path dropout from 0.10 to 0.15.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_tune1_base
+
+model:
+  pipeline:
+    dropout: 0.15
+    model_cfg:
+      denoiser:
+        dropout: 0.15
+    args_denoiser:
+      dropout: 0.15
+

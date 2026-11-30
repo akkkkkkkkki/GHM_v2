@@ -1,0 +1,28 @@
+# Small-data integration config for the remote-DINO execution path. It uses
+# the already verified HOT3D-only data source so a smoke test does not spend
+# minutes indexing every full-data sidecar before reaching the first batch.
+
+_base_experiment: 0902_prope_2dino_2train_h
+
+data:
+  train_sources:
+    - name: recon120_ego_oakink2clip
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: true
+  val_sources: []
+
+train:
+  batch_size: 2
+  num_workers: 0
+
+runtime:
+  devices: 2
+
+model:
+  pipeline:
+    scene_encoder:
+      load_dinov2: false
+  model_cfg:
+    full_image_condition:
+      feature_backend: remote_prefetch

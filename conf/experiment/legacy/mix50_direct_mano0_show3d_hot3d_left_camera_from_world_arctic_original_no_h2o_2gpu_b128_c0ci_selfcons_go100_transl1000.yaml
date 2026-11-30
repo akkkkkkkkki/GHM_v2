@@ -1,0 +1,11 @@
+# Add the image-teacher c0->ci self-consistency losses to the exact 2-GPU,
+# global-batch-128 camera-from-world experiment.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_camera_from_world_arctic_original_no_h2o_2gpu_b128
+
+model:
+  pipeline:
+    args:
+      weights:
+        go_c0_to_ci_consistency: 100.0
+        transl_c0_to_ci_consistency: 1000.0

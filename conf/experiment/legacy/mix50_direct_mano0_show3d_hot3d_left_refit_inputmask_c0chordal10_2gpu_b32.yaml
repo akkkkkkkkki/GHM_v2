@@ -1,0 +1,11 @@
+# Ablation fork of the 20260814 input-mask 2x32 recipe.
+# The only objective change is direct SO(3) supervision of the
+# frame-0-relative c0 root orientation.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_inputmask_2gpu_b32
+
+model:
+  pipeline:
+    args:
+      weights:
+        delta_global_orient_c0_chordal: 10.0

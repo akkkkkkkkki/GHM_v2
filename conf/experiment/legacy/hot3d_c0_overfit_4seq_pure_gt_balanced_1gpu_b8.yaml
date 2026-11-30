@@ -1,0 +1,12 @@
+# Pure-GT GO ablation derived from the balanced branch-split diagnostic.
+# Both regression and diffusion retain direct adjacent-GT and rollout-GT
+# supervision; the detached direct-GO pseudo-teacher loss is disabled.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_split_gtadj_balanced_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      go_consistency_modes: []
+      weights:
+        go_c0_to_ci_consistency: 0.0

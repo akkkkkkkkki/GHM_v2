@@ -1,0 +1,8 @@
+# 0901 add-HOT3D-raw experiment with the corrected legacy/common70 refit beta
+# data revision.  This inherits the exact non-PRoPE model, losses, optimizer,
+# scheduler, existing 15 train sources, and raw-source sampling policy.
+
+_base_experiment: 0901_add_hot3d_raw
+
+data:
+  source_root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1

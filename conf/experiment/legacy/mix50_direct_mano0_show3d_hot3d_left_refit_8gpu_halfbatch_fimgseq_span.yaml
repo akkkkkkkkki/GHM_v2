@@ -1,0 +1,23 @@
+# Reconstruction infill variant: randomly remove per-hand image-feature spans
+# while retaining the corresponding motion/geometry targets.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_8gpu_halfbatch
+
+model:
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.75
+          max_num_drops: 3
+          min_drop_nframes: 1
+          max_drop_nframes: 30
+          hand_mode: random_hand
+          sample_scope: no_text
+        diffusion:
+          drop_prob: 0.75
+          max_num_drops: 3
+          min_drop_nframes: 1
+          max_drop_nframes: 30
+          hand_mode: random_hand
+          sample_scope: no_text

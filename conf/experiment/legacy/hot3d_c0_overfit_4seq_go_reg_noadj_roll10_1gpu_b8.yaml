@@ -1,0 +1,12 @@
+# Factorial E: regression-only GO pseudo-teacher with no direct adjacent-GT
+# supervision.  D minus E is the clean diffusion moving-teacher effect when the
+# adjacent-GT anchor is absent; B minus E is the clean adjacent-GT effect.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_split_gtadj_balanced_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      go_consistency_modes: [regression]
+      weights:
+        delta_global_orient_prev_chordal: 0.0

@@ -1,0 +1,30 @@
+# Chordal rollout training with online DA3 scene refresh and random-start text
+# tails. The parent owns the complete 16-source H2O/no-ARCTIC-text recipe.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_egodex_show3d_h2o_no_arctic_text_go_rollout_8gpu_b8
+
+model:
+  model_cfg:
+    online_da3:
+      enabled: true
+      video_decoder_threads: 1
+      video_open_retries: 3
+      video_retry_delay_seconds: 0.25
+      # Some reconstruction windows intentionally retain motion supervision
+      # even when every RGB frame is unavailable (for example TACO seq_7046,
+      # frames 120:240). Keep the sample and disable only its scene condition.
+      missing_image_policy: mask
+      # SHOW3D and ARCTIC H5 files retain build-time /inspire/dataset paths.
+      # Jobs may mount the same media elsewhere; rewrite without mutating H5.
+      image_path_prefix_rewrites:
+        - source: /inspire/dataset/show3d/v1copy
+          target: ${oc.env:SHOW3D_V1COPY_ROOT,/inspire/dataset/show3d/v1copy}
+        - source: /inspire/dataset/arctic/v1
+          target: ${oc.env:ARCTIC_V1_ROOT,/inspire/dataset/arctic/v1}
+
+data:
+  train_random_tail_before_downsample_for_text: true
+  train_random_tail_epoch_sampling_for_text:
+    enabled: true
+    stride_frames: 120
+    max_samples_per_sequence: null

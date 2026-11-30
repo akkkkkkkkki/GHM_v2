@@ -1,0 +1,35 @@
+# Leakage-free variant of 0914.  This changes only the HoloAssist generation
+# source: packages whose raw action identity occurs in LatentAct
+# HoloMotion(setting=tasks, split=test) are removed through an immutable
+# symlink view.  All other sources, the aligned coordinate text/T5 sidecars,
+# generation diffusion-only routing, and the 0913 joint-infill objective are
+# inherited unchanged.
+_base_experiment: 0914_sliding10_text_sidecar
+
+data:
+  _remove_train_sources:
+    - text120_ego_holoassist
+  _append_train_sources:
+    - name: text120_ego_holoassist_no_latentact_tasks_test
+      data_dir: ${oc.env:HOLOASSIST_NO_LATENTACT_TEST_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_lt120_clean_no_latentact_tasks_test_20260915}/holoassist/train
+      sequence_length_manifest: ${oc.env:HOLOASSIST_NO_LATENTACT_TEST_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_lt120_clean_no_latentact_tasks_test_20260915}/manifests/train.jsonl
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      epoch_sample_rate: 1.0
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+            probability: 0.5
+            required: true
+  sliding_scene:
+    sources:
+      text120_ego_holoassist_no_latentact_tasks_test: {backend: existing_static}

@@ -1,0 +1,30 @@
+# Add existing HoloAssist clips with original length <120 and no severe-motion
+# exclusion. Every HoloAssist sample starts at source frame zero, matching its
+# packaged RGB and DA3 xyzmap. Inherit the XP, absolute-GO/transl baseline.
+_base_experiment: 0907_xperience_no_show3d_sliding10_frame_scene_abs_go
+
+data:
+  _append_train_sources:
+    - name: text120_ego_holoassist
+      data_dir: ${oc.env:HOLOASSIST_SHORT_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_lt120_clean_20260908}/holoassist/train
+      sequence_length_manifest: ${oc.env:HOLOASSIST_SHORT_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_lt120_clean_20260908}/manifests/train.jsonl
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      epoch_sample_rate: 1.0
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+            probability: 0.5
+            required: true
+  sliding_scene:
+    sources:
+      text120_ego_holoassist: {backend: existing_static}

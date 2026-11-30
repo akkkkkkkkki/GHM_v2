@@ -1,0 +1,185 @@
+# T2: fixed 25% recording-level data views, same optimizer budget and masks.
+_base_experiment: 1106_rebuttal_full_big_frozen
+data:
+  train_sources:
+  - name: text120_ego_hot3d_hamer_v4
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_hot3d_hamer_v4/hot3d/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+        probability: 0.5
+        required: true
+  - name: text120_ego_oakink2clip
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_oakink2clip/oakink2clip/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: text120_ego_taco
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_taco/taco/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: text120_ego_hoi4d
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_hoi4d/hoi4d/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: text120_ego_arctic
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_arctic/arctic/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_yolo_h5
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_gtaug_h5
+        probability: 0.5
+        required: true
+  - name: text120_ego_egodex
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_egodex/egodex/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: recon120_ego_arctic
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/recon120_ego_arctic/arctic/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_yolo_h5
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_gtaug_h5
+        probability: 0.5
+        required: true
+  - name: recon120_ego_hoi4d
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/recon120_ego_hoi4d/hoi4d/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_hot3d_hamer_v4
+    # Match Full-big: text/recon share a physical package path, which the
+    # sequence-diverse sampler uses as its cross-source sequence identity.
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_hot3d_hamer_v4/hot3d/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+        probability: 0.5
+        required: true
+    sliding_window:
+      enabled: true
+      window_size: 120
+      stride: 30
+      include_short: false
+  - name: recon120_ego_oakink2clip
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/recon120_ego_oakink2clip/oakink2clip/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_oakink2clip_validall
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/recon120_ego_oakink2clip_validall/oakink2clip_validall/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_taco
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/recon120_ego_taco/taco/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_egodex
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/recon120_ego_egodex/egodex/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_hot3d_aria_v3_raw_train
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/recon120_ego_hot3d_aria_v3_raw_train/main/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/gt_aug
+        probability: 0.5
+        required: true
+    external_scene_root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/da3
+    external_scene_required: true
+  - name: text120_ego_xperience
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_xperience/main/train
+    max_frames: 120
+    min_frames: 60
+    sequence_length_manifest: /inspire/hdd/global_user/ky26130/xperience/manifests/xperience_actions.jsonl
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/xperience/sidecars/yolo
+        probability: 1.0
+        required: true
+    external_scene_root: /inspire/hdd/global_user/ky26130/xperience/sidecars/native_depth
+    external_scene_required: true
+  - name: text120_ego_holoassist_no_latentact_tasks_test
+    data_dir: ${oc.env:REBUTTAL_T2_ROOT,${paths.output_dir}/prepared/t2_data25_seed42}/views/text120_ego_holoassist_no_latentact_tasks_test/holoassist/train
+    sequence_length_manifest: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_lt120_clean_no_latentact_tasks_test_20260915/manifests/train.jsonl
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    epoch_sample_rate: 1.0
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+        probability: 0.5
+        required: true

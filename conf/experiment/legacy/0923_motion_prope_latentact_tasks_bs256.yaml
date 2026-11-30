@@ -1,0 +1,93 @@
+# Scratch experiment: motion-token PRoPE and LatentAct tasks action split.
+# No extra RGB encoder or full-image PRoPE branch. Original cam MLP retained.
+_base_experiment: 0917_xperience_holoassist_full_big_no_latentact
+
+model:
+  model_cfg:
+    camera_condition_mode: relative_c0_pose
+  pipeline:
+    model_cfg:
+      denoiser:
+        # Default-off in code; this experiment opts in. Set the environment
+        # variable to false for an otherwise identical ablation.
+        motion_camera_prope: ${oc.decode:${oc.env:MOTION_CAMERA_PROPE,true}}
+
+train:
+  batch_size: 32
+  accumulate_grad_batches: 1
+
+runtime:
+  devices: 8
+
+logging:
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 50000
+  recovery_checkpoint_save_top_k: -1
+
+data:
+  _remove_train_sources:
+    - text120_ego_holoassist_no_latentact_tasks_test
+  _append_train_sources:
+    - name: text120_ego_holoassist_tasks_train_from_train
+      data_dir: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/train/holoassist/train
+      sequence_length_manifest: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/manifests/train_from_train.jsonl
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      epoch_sample_rate: 1.0
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+            probability: 0.5
+            required: true
+    - name: text120_ego_holoassist_tasks_train_from_val
+      data_dir: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/train/holoassist/val
+      sequence_length_manifest: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/manifests/train_from_val.jsonl
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      epoch_sample_rate: 1.0
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+            probability: 0.5
+            required: true
+  _append_val_sources:
+    - name: holoassist_tasks_val_from_train
+      data_dir: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/val/holoassist/train
+      sequence_length_manifest: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/manifests/val_from_train.jsonl
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.0
+      external_imgseq_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+      external_imgseq_required: true
+    - name: holoassist_tasks_val_from_val
+      data_dir: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/val/holoassist/val
+      sequence_length_manifest: ${oc.env:HOLOASSIST_TASKS_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_latentact_tasks_20260923}/manifests/val_from_val.jsonl
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.0
+      external_imgseq_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+      external_imgseq_required: true
+  sliding_scene:
+    sources:
+      text120_ego_holoassist_tasks_train_from_train: {backend: existing_static}
+      text120_ego_holoassist_tasks_train_from_val: {backend: existing_static}
+      holoassist_tasks_val_from_train: {backend: existing_static}
+      holoassist_tasks_val_from_val: {backend: existing_static}

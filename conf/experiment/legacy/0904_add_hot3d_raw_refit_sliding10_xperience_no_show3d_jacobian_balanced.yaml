@@ -1,0 +1,35 @@
+# Jacobian-balanced training recipe for the XP/no-SHOW3D data mix.
+#
+# The shape changes below were measured on the 0903 step-100000 checkpoint:
+#   * j2d and verts2d camera-head gradients were almost identical
+#     (cosine 0.9984), so each is reduced to 15% before global normalization;
+#   * global C0 rollout dominated the motion head, so it is reduced to 10%
+#     and is only applied to deterministic regression;
+#   * transl_c0 is reduced to 30% and its diffusion term is attenuated at
+#     noisy timesteps.
+# A common 1/12000 scale then keeps the high-loss probe batch inside the
+# grouped clipping envelope without changing the relative balance established
+# above. An A/B replay at 1/6000 measured other_norm=1.839 and
+# pred_cam_norm=0.382, so linear rescaling predicts 0.920 and 0.191 here.
+
+_base_experiment: 0904_add_hot3d_raw_refit_sliding10_xperience_no_show3d
+
+model:
+  pipeline:
+    args:
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        simple: 0.0833333333
+        cr_j3d: 8.3333333333
+        cr_verts3d: 8.3333333333
+        transl_c: 0.0083333333
+        j2d: 0.0125
+        verts2d: 0.0125
+        global_orient_c0_rollout_chordal: 0.0083333333
+        go_c0_to_ci_consistency: 0.0833333333
+        transl_c0_to_ci_consistency: 0.0833333333
+        transl_c0: 0.25

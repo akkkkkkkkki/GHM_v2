@@ -1,0 +1,33 @@
+# Add the locally copied Xperience training split to the corrected HOT3D-raw
+# stride-10 experiment. Xperience stays at its native 20 FPS: sequences below
+# 60 frames are filtered at load time, 60--119 frame sequences remain one
+# sample, and sequences at or above 120 frames use the inherited 120/10
+# sliding-window policy.
+
+_base_experiment: 0903_add_hot3d_raw_refit_sliding10
+
+data:
+  # Experiment inheritance normally replaces lists. This append directive is
+  # resolved by script/config_utils.py and is absent from the final config.
+  _append_train_sources:
+    - name: text120_ego_xperience
+      data_dir: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/main/train
+      max_frames: 120
+      min_frames: 60
+      sequence_length_manifest: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/manifests/xperience_actions.jsonl
+      force_no_text: false
+      text_stripped_prob: 0.5
+
+      # Xperience has no GT-aug branch in this experiment. YOLO is the sole
+      # temporal visual condition, while native depth supplies frame-zero
+      # scene conditioning (masked on nonzero sliding-window starts).
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/sidecars/yolo
+            probability: 1.0
+            required: true
+      external_scene_root: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/sidecars/native_depth
+      external_scene_required: true

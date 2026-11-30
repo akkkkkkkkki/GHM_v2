@@ -1,0 +1,18 @@
+# Full 0918 recipe with the trajectory-strong absolute-GO representation.
+# Relative to the Full-big + low-t + regression-only-rollout control, only the
+# GO latent representation and its matching direct chordal loss are changed.
+_base_experiment: 0918_xperience_holoassist_full_big_lowt_regonly_rollout
+
+model:
+  pipeline:
+    endecoder:
+      encode_type: cam0_abs_go_abs_transl
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_abs_go_abs_transl_mano_only_no_validall_hot3d_left_refit.json
+    args:
+      # Direct absolute C0 orientation supervision replaces accumulated
+      # adjacent-delta rollout supervision.
+      go_c0_rollout_modes: [regression]
+      go_c0_chordal_modes: [regression]
+      weights:
+        global_orient_c0_rollout_chordal: 0.0
+        global_orient_c0_chordal: 0.0083333333

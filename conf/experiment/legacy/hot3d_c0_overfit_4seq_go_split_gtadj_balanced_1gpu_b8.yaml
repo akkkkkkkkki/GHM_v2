@@ -1,0 +1,12 @@
+# Balanced-GO follow-up to the weight-100 Jacobian diagnostic.
+# Keep the branch split and all non-GO settings fixed while matching the direct
+# adjacent-GT and rollout-GT gradient scales more closely.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_split_gtadj_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      weights:
+        delta_global_orient_prev_chordal: 1000.0
+        global_orient_c0_rollout_chordal: 10.0

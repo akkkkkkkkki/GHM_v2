@@ -1,0 +1,8 @@
+# Causal diagnostic: keep B32 sampling/collation and optimizer cadence, but run
+# each collated B32 batch as four complete B8 train steps before averaging loss.
+_base_experiment: diagnostic_microbatch_b32_acc2_1gpu
+
+model:
+  pipeline:
+    args:
+      forward_microbatch_size: 8

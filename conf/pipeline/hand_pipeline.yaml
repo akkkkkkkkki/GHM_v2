@@ -1,0 +1,157 @@
+# Hand Pipeline Configuration
+
+_target_: model.hand_pipeline.HandPipeline
+max_len: 120
+latent_dim: 512
+dropout: 0.1
+
+# Component configs are supplied by conf/model/gen_hand.yaml defaults.
+endecoder: null
+scene_encoder: null
+
+model_cfg:
+  denoiser: null
+  diffusion: null
+
+# Pipeline args
+args:
+  in_attr:
+    - kp2d
+    - f_cliffcam
+    - f_cam_angvel
+    - f_cam_tvel
+    - f_imgseq
+    - wrist
+
+  out_attr:
+    - pred_x_start
+
+  regression_input_type: "normal"  # "zero" or "normal"
+  use_cfg_sampler_for_gen: true  # Use classifier-free guidance
+  cfg_strict_text_uncond: false  # Also clear text/coord presence flags in CFG uncond
+  # Disabled by default for exact checkpoint compatibility. Corrected CFG
+  # experiments make uncond feature values agree with their existence flags.
+  cfg_consistent_uncond_features: false
+  # Frame conditions retained in corrected uncond. An empty list jointly
+  # guides text+wrist; [wrist] performs text-only guidance with wrist fixed.
+  cfg_preserve_in_uncond: []
+  force_zero_noise: false
+  force_rand_noise: false
+  simple_gate_go_c_by_f_imgseq: false
+  # Training-only diagnostic. Zero preserves whole-microbatch masked means.
+  masked_loss_group_size: 0
+  # Training-only diagnostic. Split one collated batch into sequential forward
+  # microbatches; zero preserves the normal one-forward-per-loader-batch path.
+  forward_microbatch_size: 0
+  # Optional latent fields excluded from the simple denoising/regression loss.
+  simple_exclude_fields: []
+  # Keep both training branches by default; experiments can set [regression].
+  consistency_modes: [regression, diffusion]
+  # Optional per-loss overrides. Null preserves consistency_modes behavior.
+  go_consistency_modes: null
+  transl_consistency_modes: null
+  # Optional per-sample diffusion gate; null applies GO consistency at every t.
+  go_consistency_diffusion_max_t: null
+  # Anchor used by the adjacent-rotation C0 rollout loss.
+  go_c0_rollout_anchor_source: gt
+  # Optional mode gate for the rollout loss. Null preserves legacy behavior.
+  go_c0_rollout_modes: null
+  # Optional mode gate for direct absolute-C0 orientation supervision.
+  go_c0_chordal_modes: null
+  # The legacy/current behavior uses the same-step prediction as a detached
+  # moving target. EMA is opt-in for a strict teacher-lag ablation.
+  go_consistency_diffusion_teacher:
+    mode: moving
+    ema_decay: 0.99
+    match_student_rng: true
+
+  # Inactive by default. Experiments may enable corrected geometry targets for
+  # HOT3D left hands while leaving their beta latent unsupervised.
+  hot3d_left_shape_supervision:
+    mode: disabled
+    dataset_ids: [hot3d, hot3dclip]
+
+  diffusion_xstart_mix:
+    enabled: false
+    prob: 0.25
+    detach: true # 不再把loss反传到regression
+    min_t_ratio: 0.3 # 低于这个时间采样阈值不做mix
+    warmup_steps: 4000
+    exclude_2d_only: true
+
+  diffusion_t_loss_weight: # 采样步数的loss加权
+    enabled: false
+    type: "p2"  # "p2", "late", "early", or "piecewise"
+    # ---- p2用的参数 weight = (k + snr) ** (-gamma)
+    gamma: 1.0
+    k: 1.0
+    # ---- clamp
+    min_weight: 0.1
+    max_weight: 10.0
+    normalize_mean: true
+    # ---- late用的参数
+    late_power: 1.0
+    # ---- early用的
+    early_power: 1.0
+    # ---- piecewise
+    bins: []
+
+  # Optional extra absolute-c0 translation supervision on reliable, low-noise
+  # diffusion x0 estimates. The ordinary transl_c0 weight remains active for
+  # both regression and diffusion; this block only adds the configured weight.
+  transl_c0_diffusion_low_noise:
+    enabled: false
+    max_t_ratio: 0.3
+    extra_weight: 0.0
+    # When true, only the additional loss stops gradients through the
+    # predicted orientation used to rotate previous-local translation deltas.
+    detach_rollout_orientation: false
+
+  # Optional per-sample schedule for the ordinary decoded absolute-c0
+  # translation L1. At diffusion t_ratio=0 the multiplier is 1; at
+  # t_ratio=1 it is min_weight. This does not change the normalized-latent
+  # simple diffusion loss, regression, or the separate consistency losses.
+  transl_c0_diffusion_timestep_weight:
+    enabled: false
+    min_weight: 0.1
+    power: 2.0
+
+  # 和touchloss相关的args
+  touch_args:
+    threshold: 0.1 #meters单位
+    tau: 0.03
+    patch_radius: 3
+    min_z: 0.02 # 过滤xyzmap的无效点
+    fingertip_indices: [745, 317, 444, 556, 673]
+
+  weights:
+      simple: 1000.0
+      cr_j3d: 100000.0
+      # Regression-only MANO joint loss in the hand-local frame. This removes
+      # translation and global root orientation before comparing articulation.
+      canonical_j3d: 0.0
+      cr_verts3d: 100000.0
+      transl_c: 1.0
+      # Regression-only metric z supervision for the direct pred_cam head.
+      direct_depth_c: 0.0
+      # pred_cam_s_penalty: 0.0 # 改成0了。不应该再加这个的。但是现在还是加了
+      j2d: 1000.0
+      verts2d: 1000.0
+      global_orient_c: 0.0
+      delta_global_orient_c0_chordal: 0.0
+      delta_global_orient_prev_chordal: 0.0
+      global_orient_c0_rollout_chordal: 0.0
+      global_orient_c0_chordal: 0.0
+      # One-way image-teacher consistency; experiments opt in via weights.
+      go_c0_to_ci_consistency: 0.0
+      transl_c0_to_ci_consistency: 0.0
+      transl_w: 10.0 # 照抄genmo
+      transl_c0: 1000.0
+      touch: 0.0
+      pred_gv_go_transl_c0: 0.0
+      anatomy: 0.0
+
+# Denoiser args (for accessing in main model)
+args_denoiser:
+  latent_dim: 512
+  dropout: 0.1

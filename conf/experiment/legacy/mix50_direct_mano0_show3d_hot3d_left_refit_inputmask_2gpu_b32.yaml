@@ -1,0 +1,14 @@
+# Known-good 20260805 recipe, 2 x 32, with legacy input-mask-only backward.
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_8gpu_halfbatch
+
+model:
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask: null
+      f_imgseq_supervision_policy: input
+
+train:
+  batch_size: 32
+  num_workers: 15
+runtime:
+  devices: 2

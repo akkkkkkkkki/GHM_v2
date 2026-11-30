@@ -1,0 +1,13 @@
+# Stage-2 continuation of the original 8-GPU run from epoch 189.
+# Keep the model, data mixture, losses, optimizer, and scheduler configuration;
+# only raise the per-GPU batch size from 8 to 16 (global batch 128).
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_egodex_show3d_8gpu_b8
+
+train:
+  batch_size: 16
+  accumulate_grad_batches: 1
+  num_workers: 4
+
+runtime:
+  devices: 8

@@ -1,0 +1,50 @@
+# Second robust-kp2d stage from the completed 0919 noisy-kp2d continuation.
+# Spatial magnitudes are fractions of the per-hand square bbox. Keep clean,
+# corrupted, and absent kp2d exposure instead of specializing to one frontend.
+_base_experiment: 0919_sliding10_no_latentact_kp2d_hamer_noise_finetune
+
+model:
+  model_cfg:
+    condition_mask:
+      mask_2d_prob:
+        regression: 0.25
+        diffusion: 0.25
+
+      # Stronger detector-like corruption. Local sigma=0.06 and hand-level
+      # translation sigma=0.085 approximate the observed HaMeR residual and
+      # crop/translation components while retaining temporal correlation.
+      kp2d_noise_scale: 0.06
+      kp2d_temporal_rho: 0.85
+      kp2d_hand_translation_scale: 0.085
+      kp2d_hand_scale_log_std: 0.12
+
+      kp2d_outlier_prob: 0.10
+      kp2d_outlier_scale: 0.20
+      kp2d_outlier_temporal_rho: 0.75
+      kp2d_occlusion_prob: 0.04
+      kp2d_occlusion_temporal_rho: 0.90
+      kp2d_joint_mask_prob: 0.03
+
+      # Temporally correlated per-hand detector dropout; the opposite hand in
+      # the same frame stays available.
+      kp2d_hand_dropout_prob: 0.12
+      kp2d_hand_dropout_temporal_rho: 0.90
+
+optimizer:
+  lr: 0.00001
+
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.ClampedCosineAnnealingLR
+    T_max: 100000
+    eta_min: 0.000001
+  interval: step
+  frequency: 1
+
+train:
+  max_steps: 100000
+
+logging:
+  save_top_k: 0
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 10000

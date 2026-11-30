@@ -1,0 +1,67 @@
+# Four-H-GPU pipeline for the original 15-source PRoPE data mix.
+#
+# GPUs 0/1 run frozen DINO producers. GPUs 2/3 are the only DDP training
+# ranks, each with batch 32, so optimization still sees global batch 64.
+# HOT3D Aria-v3 raw is intentionally excluded from both train and validation;
+# the ordinary HOT3D clip source inherited from 0830 remains enabled.
+
+_base_experiment: 0830_rel_cam_full_normal
+
+train:
+  batch_size: 32
+  accumulate_grad_batches: 1
+  num_workers: 15
+
+logging:
+  # A step is expensive in this configuration; expose every completed step
+  # instead of making TensorBoard appear stuck for 50 steps at a time.
+  log_every_n_steps: 1
+
+runtime:
+  devices: 2
+
+model:
+  pipeline:
+    scene_encoder:
+      # Full-image patches arrive from the paired producer, so the consumer
+      # must not allocate a duplicate DINO ViT-L.
+      load_dinov2: false
+  model_cfg:
+    full_image_condition:
+      enabled: true
+      run_during_eval: true
+      input_size: [224, 224]
+      spatial_grid: [4, 4]
+      feature_backend: remote_prefetch
+      # Producer-only tuning: DINO has the whole H GPU and image decoding no
+      # longer competes with the training process.
+      encoder_batch_size: 256
+      attention_dim: 512
+      num_heads: 8
+      num_layers: 1
+      temporal_window: 8
+      mlp_ratio: 4.0
+      dropout: 0.1
+      amp_dtype: bf16
+      missing_image_policy: error
+      mark_missing_image_paths_in_mask: true
+      video_decoder_threads: 1
+      video_open_retries: 3
+      video_retry_delay_seconds: 0.25
+      decode_workers: 32
+      # Preserve parallelism across long clips while amortizing FFmpeg open
+      # and seek overhead across consecutive frames.
+      video_decode_group_size: 16
+      image_path_prefix_rewrites:
+        - source: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/add_img
+          target: /inspire/dataset/mano-hand/rgb
+      image_paths_required: true
+      ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+      prefer_ego_img_paths_for: []
+      egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+      egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+
+    condition_mask:
+      mask_fullimg_prob:
+        regression: 0.0
+        diffusion: 0.0

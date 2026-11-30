@@ -1,0 +1,190 @@
+# Mix no-text reconstruction data with 120-frame text-conditioned ego data.
+#
+# The sources intentionally live under different roots, so each entry uses an
+# explicit data_dir instead of relying on a shared data.source_root.
+
+train:
+  batch_size: 64
+  num_epochs: 500
+  num_workers: 15
+  gradient_clip: 1.0
+  accumulate_grad_batches: 1
+
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 5
+
+logging:
+  checkpoint_every_n_epochs: 5
+
+runtime:
+  devices: 2
+  precision: "16-mixed"
+
+paths:
+  checkpoint_dir: null
+
+data:
+  source_root: null
+  train_source_root: null
+  val_source_root: null
+  train_sources:
+    # 120-frame text-conditioned ego sources. These keep cached text_embeds and
+    # use text_stripped_prob so coord/no-coord prompts are sampled as before.
+    - name: text120_ego_hot3d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/hot3d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_oakink2clip
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_taco
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/taco/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_hoi4d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_arctic
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/arctic/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_h2o
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/h2o/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_egodex
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/egodex/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+
+    # Reconstruction-only offline 120-frame ego windows.
+    - name: recon120_ego_arctic
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/arctic/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_h2o
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/h2o/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_hoi4d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_hot3d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+    - name: recon120_ego_oakink2clip
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_oakink2clip_validall
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/oakink2clip_validall/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_taco
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/taco/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_egodex
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/120h5/ego/egodex/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+
+  val_sources:
+    # - name: val_text120_ego_taco
+    #   data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/taco/test
+    #   max_frames: 150
+    #   force_no_text: false
+    - name: val_recon120_ego_hot3d_test
+      data_dir:  /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego/hot3d/test
+      max_frames: 120
+      force_no_text: true
+
+  train_datasets: []
+  val_datasets: []
+  train_data_dirs: []
+  val_data_dirs: []
+  train_dataset_weights: null
+  force_no_text: null
+  text_stripped_prob: null
+
+model:
+  model_cfg:
+    test_mode: generation
+    train_modes:
+      - regression
+      - diffusion
+    val_loss_tasks:
+      regression: reconstruction
+      diffusion: generation
+    condition_mask:
+      mask_text_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.2
+      mask_cam_prob: 1.0
+      mask_2d_prob:
+        regression: 1.0
+        diffusion: 1.0
+      mask_wrist_prob:
+        regression: 0.0
+        diffusion: 0.5
+      mask_img_prob: 0.5
+  pipeline:
+    endecoder:
+      encode_type: cam0_vel
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_vel_ego.json
+      stats_key: global
+    model_cfg:
+      denoiser:
+        pred_cam_stats_key: global
+        context_ca_strategy: "split"
+        coord_token_mode: append_text
+    args:
+      diffusion_xstart_mix:
+        enabled: false
+      diffusion_t_loss_weight:
+        enabled: false
+      regression_input_type: "zero"
+      simple_gate_go_c_by_f_imgseq: true
+      weights:
+        transl_c: 100.0
+        transl_c0: 1000.0
+        transl_w: 0.0
+        cr_verts3d: 100000.0
+        verts2d: 1000.0
+        touch: 0.0
+    scene_encoder:
+      resize_short_side: 112

@@ -1,0 +1,63 @@
+# Deterministic no-text memorization check for the new HOT3D Aria v3 package.
+# Four fixed samples and their cached YOLO/HaMeR + DA3 sidecars form one batch,
+# so every epoch repeats exactly the same training examples.
+
+_base_experiment: hot3d_aria_v3_yolo_da3_smoke_1gpu_b1
+
+train:
+  batch_size: 4
+  accumulate_grad_batches: 1
+  num_workers: 0
+  num_epochs: 50
+
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 5
+
+logging:
+  log_every_n_steps: 1
+
+model:
+  pipeline:
+    dropout: 0.0
+    model_cfg:
+      denoiser:
+        dropout: 0.0
+    args_denoiser:
+      dropout: 0.0
+
+  model_cfg:
+    train_modes: [regression]
+    test_mode: reconstruction
+    reconstruction_inference_mode: regression
+    mask_cfg:
+      drop_prob: 0.0
+    condition_mask:
+      kp2d_joint_mask_prob: 0.0
+      kp2d_noise_scale: 0.0
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.0
+        diffusion:
+          drop_prob: 0.0
+
+data:
+  train_visual_condition: null
+  val_visual_condition: null
+  train_sources:
+    - &fixed_hot3d_aria_v3_source
+      name: recon120_ego_hot3d_aria_v3_overfit4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_aria_v3_yolo_da3_overfit_4seq/main/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_aria_v3_yolo_da3_overfit_4seq/sidecars/yolo/hot3d/train
+      external_imgseq_mode: override
+      external_imgseq_required: true
+      external_scene_root: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_aria_v3_yolo_da3_overfit_4seq/sidecars/da3/hot3d/train
+      external_scene_required: true
+
+  val_sources:
+    - *fixed_hot3d_aria_v3_source
+
+  train_dataset_weights: null

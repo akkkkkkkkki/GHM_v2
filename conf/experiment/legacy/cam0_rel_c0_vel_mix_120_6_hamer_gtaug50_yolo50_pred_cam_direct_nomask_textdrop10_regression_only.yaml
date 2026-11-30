@@ -1,0 +1,16 @@
+# Regression-only training ablation for the direct pred_cam experiment.
+#
+# Data, visual-sidecar sampling, condition masking, optimizer, scheduler, and
+# training duration are inherited unchanged. Reconstruction inference remains
+# the deterministic single-pass regression path.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_gtaug50_yolo50_pred_cam_direct_nomask_textdrop10
+
+model:
+  model_cfg:
+    train_modes:
+      - regression
+    val_loss_tasks:
+      regression: reconstruction
+    reconstruction_inference_mode: regression
+

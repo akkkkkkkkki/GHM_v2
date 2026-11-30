@@ -1,0 +1,15 @@
+# Paired full-distribution candidate resumed from the same epoch-124 checkpoint.
+# Keep every baseline loss unchanged, and add +4000 transl_c0 supervision only
+# to diffusion x0 estimates sampled at t/T <= 0.3. Regression and rollout
+# orientation supervision remain identical to the baseline.
+
+_base_experiment: hot3d_c0_pair_full_baseline_1gpu_b8_from_e124
+
+model:
+  pipeline:
+    args:
+      transl_c0_diffusion_low_noise:
+        enabled: true
+        max_t_ratio: 0.3
+        extra_weight: 4000.0
+        detach_rollout_orientation: false

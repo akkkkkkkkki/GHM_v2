@@ -1,0 +1,24 @@
+# Diagnostic-only variant of the 0830 relative-camera baseline. It preserves
+# the model, data, optimizer, scheduler, and all training loss weights exactly;
+# the only change is sparse per-loss parameter-gradient logging.
+
+_base_experiment: 0830_rel_cam_full_normal
+
+model:
+  model_cfg:
+    loss_parameter_jacobian:
+      enabled: true
+      every_n_steps: 1000
+      modes: [regression, diffusion]
+      losses:
+        - simple_loss
+        - cr_j3d_loss
+        - global_orient_c0_rollout_chordal_loss
+        # Raw transl_c0 is the total-loss scalar in the unchanged baseline.
+        - transl_c0_loss
+        # This key replaces the raw scalar when timestep weighting is enabled
+        # in a derived probe; its loss-weight alias is still transl_c0.
+        - transl_c0_diffusion_timestep_weighted_loss
+        - go_c0_to_ci_consistency_loss
+        - transl_c0_to_ci_consistency_loss
+      groups: [last_block, xstart_head, camera_embedder]

@@ -1,0 +1,23 @@
+# Controlled eight-window memorization test for the proposed MANO-only setup:
+# normalized Gaussian regression initialization, model dropout 0.1, and
+# feature-span masking at 0.75/max60 for both regression and diffusion.
+
+_base_experiment: hot3d_c0_overfit_8win_regdiff_normalinit_span75_prev_go_abs_transl_c0gt10x_1gpu_b8
+
+model:
+  pipeline:
+    dropout: 0.1
+    model_cfg:
+      denoiser:
+        dropout: 0.1
+    args_denoiser:
+      dropout: 0.1
+
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          max_drop_nframes: 60
+        diffusion:
+          drop_prob: 0.75
+          max_drop_nframes: 60

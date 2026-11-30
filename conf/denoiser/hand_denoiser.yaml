@@ -1,0 +1,63 @@
+# Hand Denoiser Configuration
+
+_target_: model.hand_denoiser.HandDenoiser
+output_dim: 230  # MANO dual-hand dimension
+xt_dim: 230
+max_len: 120
+
+# Conditions
+kp2d_dim: 21
+cliffcam_dim: 3
+cam_angvel_dim: 6
+cam_tvel_dim: 3
+imgseq_dim: 1024
+
+# Scene
+scene_token_dim: 1024
+num_scene_tokens: 256
+
+# Text
+encoded_text_dim: 1024
+max_text_len: 77
+
+# Architecture
+latent_dim: 512 # 单手的
+num_layers: 12
+num_heads: 16 # TODO
+mlp_ratio: 4.0
+dropout: 0.1
+# Optional projective camera encoding in motion self-attention. Legacy runs
+# retain full-head temporal RoPE when disabled.
+motion_camera_prope: false
+
+# Scene-Text fusion， direct concat)
+use_scene_text_fusion: false  # No separate fusion layers, just concat
+
+# Joint scene-text context cross-attention
+context_ca_strategy: "split"
+context_ca_mode: "every_2"
+
+# Text cross-attention
+text_ca_mode: "all"  # "first", "all", "every_2", "every_3", etc.
+text_ca_use_self_attn: false
+
+# Scene cross-attention
+scene_ca_mode: "every_2"  # "first", "all", "every_2", "every_3", etc.
+scene_ca_use_self_attn: false
+
+# Pred-cam output parameterization. Keep stats_affine as the legacy default so
+# old resolved configs/checkpoints retain their original numerical semantics.
+pred_cam_dim: 6
+pred_cam_parameterization: stats_affine  # stats_affine | direct
+pred_cam_stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/pred_cam_stats.json
+pred_cam_stats_key: global
+pred_cam_direct_init_s: 10.0
+
+# Coordinate token
+coord_token_mode: none  # "none" or "append_text"
+coord_dim: 2
+
+# Initial MANO state token
+mano0_token_mode: append_scene  # "none" or "append_scene"
+mano0_source: cam
+mano0_dim: 109

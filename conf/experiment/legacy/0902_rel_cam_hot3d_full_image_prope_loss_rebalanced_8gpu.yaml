@@ -1,0 +1,22 @@
+# Conservative HOT3D-only full-image PRoPE follow-up.
+#
+# Keep the relative-C0 camera condition exactly as-is so its C0-rollout gain is
+# preserved.  Only restore the earlier Jacobian-balanced supervision weights
+# and stop imposing the accumulated rollout loss on random-t diffusion states.
+# Use the fully stabilized variant separately to ablate camera normalization,
+# gain and reconstruction-source dropout.
+
+_base_experiment: 0830_rel_cam_full_normal_hot3d_full_image_prope_8gpu
+
+model:
+  pipeline:
+    args:
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        delta_global_orient_prev_chordal: 1000.0
+        global_orient_c0_rollout_chordal: 10.0
+        transl_c0: 1000.0

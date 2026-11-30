@@ -1,0 +1,7 @@
+# One-factor trial: lower AdamW learning rate.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_tune1_base
+
+optimizer:
+  lr: 5.0e-5
+

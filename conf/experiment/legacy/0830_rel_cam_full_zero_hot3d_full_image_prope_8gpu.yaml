@@ -1,0 +1,10 @@
+# Paired counterpart of the HOT3D clips-only full-image PRoPE experiment.
+# Keep data, model, masking, optimizer, scheduler, and launch scale identical;
+# change only the direct-regression input from normalized Gaussian noise to zero.
+
+_base_experiment: 0830_rel_cam_full_normal_hot3d_full_image_prope_8gpu
+
+model:
+  pipeline:
+    args:
+      regression_input_type: zero

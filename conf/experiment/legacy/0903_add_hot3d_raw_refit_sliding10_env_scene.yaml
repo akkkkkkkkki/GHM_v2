@@ -1,0 +1,41 @@
+# Original 0903 sliding10 data mix (no XP; both SHOW3D routes retained), with
+# environment context, the balanced loss recipe and optimizer-step LR decay.
+# Clipping, batching, validation and checkpoint settings remain unchanged.
+_base_experiment: 0903_add_hot3d_raw_refit_sliding10
+
+data:
+  # Share source RGB+XYZ across all windows as static environment context,
+  # without claiming alignment to each window's first frame. Keep genuine
+  # missing/invalid-scene masks; only disable the nonzero-start policy.
+  mask_scene_for_nonzero_window_start: false
+
+model:
+  pipeline:
+    args:
+      # Match the balanced XP/no-SHOW3D recipe without inheriting its data mix.
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        # Relative rebalancing followed by the same fixed 1/12000 global scale.
+        simple: 0.0833333333
+        cr_j3d: 8.3333333333
+        cr_verts3d: 8.3333333333
+        transl_c: 0.0083333333
+        j2d: 0.0125
+        verts2d: 0.0125
+        global_orient_c0_rollout_chordal: 0.0083333333
+        go_c0_to_ci_consistency: 0.0833333333
+        transl_c0_to_ci_consistency: 0.0833333333
+        transl_c0: 0.25
+
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.ClampedCosineAnnealingLR
+    # Count optimizer updates, not epochs. Hold the floor after 200k steps.
+    T_max: 200000
+    eta_min: 0.000001
+  interval: step
+  frequency: 1

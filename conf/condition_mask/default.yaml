@@ -1,0 +1,101 @@
+# Condition Masking Configuration
+
+# Mask probabilities for regression mode
+mask_text_prob:
+  regression: 0.15
+  diffusion: 0.15
+
+# Optional inference-matched sampling for explicit generation sources. When
+# disabled, every historical experiment keeps the independent dropout logic.
+generation_cfg_states:
+  enabled: false
+  text_scene: 0.55
+  text_wrist_scene: 0.30
+  scene_only: 0.15
+
+# Mask probabilities for all modes
+# legacy preserves the historical source/task behavior. Experiments may use
+# reconstruction, all, or none without changing the model implementation.
+kp2d_input_scope: legacy
+mask_2d_prob:
+  regression: 0.0
+  diffusion: 0.3 
+mask_wrist_prob:
+  regression: 0.0
+  diffusion: 0.3
+kp2d_joint_mask_prob: 0.03
+kp2d_noise_scale: 0.01 # 相对bbx size的kp2d扰动
+# Optional structured detector-like corruptions. Zero values preserve every
+# historical experiment's iid kp2d augmentation exactly.
+kp2d_temporal_rho: 0.0
+kp2d_hand_translation_scale: 0.0
+kp2d_hand_scale_log_std: 0.0
+kp2d_outlier_prob: 0.0
+kp2d_outlier_scale: 0.0
+kp2d_outlier_temporal_rho: 0.0
+kp2d_occlusion_prob: 0.0
+kp2d_occlusion_temporal_rho: 0.0
+kp2d_hand_dropout_prob: 0.0
+kp2d_hand_dropout_temporal_rho: 0.0
+mask_img_prob: 0.7
+mask_f_imgseq_prob:
+  regression: 0.0
+  diffusion: 0.0
+# Whole-sample f_imgseq dropout conditioned on kp2d still being available
+# after kp2d scope and stochastic dropout. Unlike mask_f_imgseq_prob, this is
+# not text-gated and is not disabled by regression_no_img_mask. It is opt-in so
+# historical recipes retain their exact behavior.
+mask_f_imgseq_when_kp2d_kept_prob:
+  regression: 0.0
+  diffusion: 0.0
+mask_fullimg_prob:
+  regression: 0.0
+  diffusion: 0.0
+
+# Input-only temporal gaps. Targets keep their natural data-side availability.
+f_imgseq_span_mask:
+  regression:
+    drop_prob: 0.0
+    max_num_drops: 3
+    min_drop_nframes: 1
+    max_drop_nframes: 30
+    hand_mode: random_hand
+    sample_scope: no_text
+    # Opt in to joint per-hand input gaps; legacy experiments keep crop-only gaps.
+    mask_cliffcam: false
+    mask_wrist: false
+  diffusion:
+    drop_prob: 0.0
+    max_num_drops: 3
+    min_drop_nframes: 1
+    max_drop_nframes: 30
+    hand_mode: random_hand
+    sample_scope: no_text
+    mask_cliffcam: false
+    mask_wrist: false
+
+# Mask used by image-conditioned camera/geometry losses.
+# reconstruction_available keeps hidden recon/infill targets; input is legacy.
+f_imgseq_supervision_policy: reconstruction_available
+mask_cliffcam_prob:
+  regression: 0.0
+  diffusion: 0.0
+mask_scene_prob: 
+  regression: 0.1
+  diffusion: 0.5
+mask_cam_prob: 0.05
+# Independent camera dropout for source samples that have no text.  This is
+# zero by default to preserve legacy reconstruction behavior.
+mask_cam_no_text_prob:
+  regression: 0.0
+  diffusion: 0.0
+
+mask_text_scene_prob: # 针对generation样本
+    regression: 0.0
+    diffusion: 0.05 # TODO
+
+# When enabled, image/f_imgseq/camera dropout is gated by whether the source
+# sample originally had text, before stochastic classifier-free text dropout.
+visual_mask_uses_source_text: false
+
+regression_no_img_mask: true # 在regression train的时候不mask掉img

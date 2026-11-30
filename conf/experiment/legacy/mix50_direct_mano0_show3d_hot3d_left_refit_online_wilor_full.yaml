@@ -1,0 +1,33 @@
+# Full 8-GPU schedule for the online-WiLoR variant validated by the matching
+# profile launcher.  Model/data/path behavior is inherited from the profiled
+# experiment; this file makes the long-run schedule explicit.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_online_wilor
+
+train:
+  # Preserve the baseline global batch: 8 ranks x 16 samples = 128.
+  batch_size: 16
+  num_epochs: 500
+  num_workers: 4
+  gradient_clip: 1.0
+  accumulate_grad_batches: 1
+
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 5
+
+logging:
+  checkpoint_every_n_epochs: 5
+  logger: tensorboard
+
+runtime:
+  devices: 8
+  precision: "16-mixed"
+
+model:
+  model_cfg:
+    # Full validation recomputes WiLoR tokens for the HOT3D test split too.
+    online_imgseq:
+      enabled: true
+      run_during_eval: true
+

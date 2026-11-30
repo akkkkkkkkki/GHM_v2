@@ -1,0 +1,38 @@
+# Direct-pred_cam training with a 50:50 GT-Aug/YOLO visual mixture.
+#
+# Dataset lists, including EgoDex text and reconstruction sources, are
+# inherited from the direct HaMeR-v4 experiment. Every train sample/window
+# atomically selects one complete bbox + f_imgseq + mask sidecar bundle:
+#   - saved YOLO detector output: 1/2;
+#   - saved GT-Aug output: 1/2.
+#
+# The stale primary GT f_imgseq is intentionally excluded. GT-Aug sidecars use
+# GT-tight*1.5 source boxes, detector-calibrated perturbations, and HaMeR
+# rescale=4/3. YOLO sidecars use their detector boxes and HaMeR rescale=2.
+# Validation remains deterministic and uses YOLO only.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_v4_pred_cam_direct
+
+data:
+  train_visual_condition:
+    sampling: per_sample
+    choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+        probability: 0.5
+        required: true
+
+  val_visual_condition:
+    sampling: per_sample
+    choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+        probability: 1.0
+        required: true

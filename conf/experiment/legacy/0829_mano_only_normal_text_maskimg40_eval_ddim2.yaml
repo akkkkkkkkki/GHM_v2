@@ -1,0 +1,12 @@
+_base_experiment: 0829_mano_only_normal_text_maskimg40
+
+model:
+  model_cfg:
+    text_encoder:
+      load_llm: false
+  pipeline:
+    model_cfg:
+      diffusion:
+        sampler: ddim
+        test_timestep_respacing: "2"
+        ddim_eta: 0.0

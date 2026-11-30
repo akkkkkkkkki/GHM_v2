@@ -1,0 +1,8 @@
+# Short continuation of the saved 0903 recipe, including both SHOW3D sources.
+_base_experiment: 0903_add_hot3d_raw_refit_sliding10_env_scene
+
+model:
+  model_cfg:
+    text_encoder:
+      load_llm: false
+

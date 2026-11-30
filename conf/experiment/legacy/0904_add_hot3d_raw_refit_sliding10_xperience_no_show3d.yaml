@@ -1,0 +1,36 @@
+# Corrected HOT3D-refit + Xperience stride-10 experiment with both SHOW3D
+# routes removed and the measured Jacobian-balanced loss recipe applied.
+
+_base_experiment: 0903_add_hot3d_raw_refit_sliding10_xperience
+
+data:
+  _remove_train_sources:
+    - text120_ego_show3d
+    - recon120_ego_show3d
+
+model:
+  pipeline:
+    args:
+      # The rollout Jacobian dominated the motion head in both train modes.
+      # Keep this deterministic objective on regression only.
+      go_c0_rollout_modes: [regression]
+      # High-noise diffusion translation should contribute less than the
+      # deterministic reconstruction target.
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        # Relative rebalancing followed by a fixed 1/12000 global scale.
+        # On the step-100000 probe this gives pred_cam_norm~=0.191 and
+        # other_norm~=0.920, below the grouped clip limits 0.5 and 1.0.
+        simple: 0.0833333333
+        cr_j3d: 8.3333333333
+        cr_verts3d: 8.3333333333
+        transl_c: 0.0083333333
+        j2d: 0.0125
+        verts2d: 0.0125
+        global_orient_c0_rollout_chordal: 0.0083333333
+        go_c0_to_ci_consistency: 0.0833333333
+        transl_c0_to_ci_consistency: 0.0833333333
+        transl_c0: 0.25

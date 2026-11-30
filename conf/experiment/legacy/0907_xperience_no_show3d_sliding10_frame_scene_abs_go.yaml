@@ -1,0 +1,16 @@
+# Representation-only ablation of the 0906 sliding10 frame-scene run.
+# Replace adjacent GO deltas with absolute camera-0 GO while retaining the
+# offset-aware absolute camera-0 MANO translation and all non-representation
+# training/data settings.
+_base_experiment: 0906_xperience_no_show3d_sliding10_frame_scene
+
+model:
+  pipeline:
+    endecoder:
+      encode_type: cam0_abs_go_abs_transl
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_abs_go_abs_transl_mano_only_no_validall_hot3d_left_refit.json
+    args:
+      go_c0_chordal_modes: [regression]
+      weights:
+        global_orient_c0_rollout_chordal: 0.0
+        global_orient_c0_chordal: 0.0083333333

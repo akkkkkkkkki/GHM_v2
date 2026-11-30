@@ -1,0 +1,12 @@
+# Short runtime validation of the queued no-SHOW3D/Jacobian-balanced recipe.
+# The only change is per-step TensorBoard flushing so clip statistics are
+# observable over a small number of batches.
+
+_base_experiment: 0904_add_hot3d_raw_refit_sliding10_xperience_no_show3d
+
+logging:
+  log_every_n_steps: 1
+  gradient_norm:
+    enabled: true
+    every_n_steps: 1
+    log_module_norms: true

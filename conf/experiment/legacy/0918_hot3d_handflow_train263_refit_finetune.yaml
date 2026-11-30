@@ -1,0 +1,68 @@
+# HOT3D refit adaptation on the 263 clips outside HandFlow's frozen common70.
+#
+# This continues the checkpoint's existing refit latent parameterization and
+# normalization statistics. Official-v7 joints remain an external evaluation
+# target and are not used as latent MANO supervision in this continuation run.
+_base_experiment: 0912_xperience_holoassist_lr_warmup4k_min5e5
+
+data:
+  train_sources:
+    - name: recon120_ego_hot3d_handflow_train263_refit
+      # This is a symlink view over the original test H5 files. Keep the final
+      # directory named `test` so the loader selects test-split YOLO sidecars.
+      data_dir: ${oc.env:HOT3D_HANDFLOW_TRAIN263_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/hot3d_refit_handflow_train263_20260918}/hot3d/test
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: shared_yolo
+            type: sidecar
+            root: ${oc.env:HOT3D_SHARED_YOLO_ROOT,/inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2}
+            probability: 1.0
+            required: true
+
+  # common70 remains an external, untouched final test. Do not let Lightning
+  # validation or a val-loss checkpoint callback select a finetune endpoint.
+  val_sources: []
+  val_data_dirs: []
+  val_datasets: []
+
+  # The inherited DA3 window cache was built from HOT3D train packages. Test
+  # packages reuse seq_N names, so looking them up there would silently attach
+  # the wrong scenes. Use each official-v7 H5's own static environment scene.
+  sliding_scene:
+    enabled: false
+
+model:
+  pipeline:
+    args:
+      # The refit beta is valid direct supervision in the current checkpoint's
+      # standard MANO parameter space.
+      hot3d_left_shape_supervision:
+        mode: disabled
+        dataset_ids: [hot3d, hot3dclip]
+
+optimizer:
+  lr: 0.00001
+
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.ClampedCosineAnnealingLR
+    # Keep this numeric. OmegaConf's oc.env resolver returns a string, which
+    # reaches the scheduler constructor unchanged under Hydra instantiate.
+    T_max: 5000
+    eta_min: 0.000001
+  interval: step
+  frequency: 1
+
+train:
+  max_steps: 5000
+
+logging:
+  # One rolling recovery archive plus final.ckpt; no common70-based keeper is
+  # part of this recipe because that would tune on the held-out test split.
+  save_top_k: 0
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 1000

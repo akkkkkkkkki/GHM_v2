@@ -1,0 +1,15 @@
+# No-consistency counterpart of the two-GPU previous-root local experiment.
+# Restart override: 2 GPUs x 16 samples/GPU x accumulate 1 = global batch 32.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_mano_only_2gpu_b32
+
+train:
+  batch_size: 16
+
+model:
+  pipeline:
+    args:
+      weights:
+        go_c0_to_ci_consistency: 0.0
+        transl_c0_to_ci_consistency: 0.0
+

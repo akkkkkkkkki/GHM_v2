@@ -1,0 +1,11 @@
+# Same data/model setup as the camera-from-world, original-ARCTIC, no-H2O
+# experiment, with 2 GPUs x 32 samples/GPU (global batch 64).
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_camera_from_world_arctic_original_no_h2o_2gpu_b128
+
+train:
+  batch_size: 32
+  num_workers: 15
+
+runtime:
+  devices: 2

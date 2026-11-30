@@ -1,0 +1,13 @@
+# Eight-GPU variant of the SHOW3D + HOT3D left-refit experiment.
+# Original effective batch: 2 GPUs * 64/GPU = 128.
+# This variant halves it: 8 GPUs * 8/GPU = 64.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit
+
+train:
+  batch_size: 8
+  # Keep the aggregate worker count close to the original 2 * 15 = 30.
+  num_workers: 4
+
+runtime:
+  devices: 8

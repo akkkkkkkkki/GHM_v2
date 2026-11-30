@@ -1,0 +1,20 @@
+# Same data mix, Jacobian-balanced losses and grouped clipping as the 0904 run.
+# New experiment: optimizer-step LR decay and source-level environment context.
+_base_experiment: 0904_add_hot3d_raw_refit_sliding10_xperience_no_show3d
+
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.ClampedCosineAnnealingLR
+    # Optimizer updates, NOT epochs or per-GPU micro-batches. After this many
+    # updates, hold eta_min even if the inherited 500-epoch run continues.
+    T_max: 200000
+    eta_min: 0.000001
+  interval: step
+  frequency: 1
+
+data:
+  # Keep the source RGB+XYZ snapshot for every window as static environment
+  # context, not an observation geometrically aligned to each window's t=0.
+  # Existing missing/invalid-scene masks remain respected. No reprojection,
+  # per-window depth generation, or changes to motion/camera targets.
+  mask_scene_for_nonzero_window_start: false

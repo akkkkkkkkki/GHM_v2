@@ -1,0 +1,88 @@
+# cam0_vel ego-dataset experiment after gating CR 3D losses by f_imgseq input.
+
+train:
+  batch_size: 64
+  num_epochs: 500
+  num_workers: 15
+  gradient_clip: 1.0
+  accumulate_grad_batches: 1
+
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 40
+
+runtime:
+  devices: 2
+  precision: "16-mixed"
+
+paths:
+  checkpoint_dir: null
+
+data:
+  source_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego
+  train_source_root: null
+  val_source_root: null
+  train_sources:
+    - hot3d
+    - oakink2clip
+    - taco
+    - hoi4d
+    - arctic
+    - h2o
+  val_sources:
+    - taco
+  train_datasets: [cam0_vel_mix_ego]
+  val_datasets: []
+  train_data_dirs: []
+  val_data_dirs: []
+  train_dataset_weights: null
+  text_stripped_prob: 0.5
+
+model:
+  model_cfg:
+    condition_mask:
+      mask_text_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 0.35
+      mask_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.2
+      mask_cam_prob: 1.0
+      mask_2d_prob:
+        regression: 1.0
+        diffusion: 1.0
+      mask_wrist_prob:
+        regression: 0.0
+        diffusion: 0.5
+      mask_img_prob: 0.5
+  pipeline:
+    endecoder:
+      encode_type: cam0_vel
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_vel_ego.json
+      stats_key: global
+    model_cfg:
+      denoiser:
+        pred_cam_stats_key: global
+        context_ca_strategy: "split"
+        coord_token_mode: append_text
+    args:
+      diffusion_xstart_mix:
+        enabled: false
+      diffusion_t_loss_weight:
+        enabled: false
+      regression_input_type: "zero"
+      simple_gate_go_c_by_f_imgseq: true
+      weights:
+        transl_c: 100.0
+        transl_c0: 1000.0
+        transl_w: 0.0
+        cr_verts3d: 100000.0
+        verts2d: 1000.0
+    scene_encoder:
+      resize_short_side: 112

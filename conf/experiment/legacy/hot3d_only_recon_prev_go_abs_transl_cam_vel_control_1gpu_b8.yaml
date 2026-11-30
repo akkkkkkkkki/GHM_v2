@@ -1,0 +1,9 @@
+# Matched control for the relative-C0-pose experiment. Every training/data
+# setting is inherited unchanged; only the historical adjacent camera values
+# are restored.
+
+_base_experiment: hot3d_only_recon_prev_go_abs_transl_cam_rel_c0_pose_1gpu_b8
+
+model:
+  model_cfg:
+    camera_condition_mode: adjacent_velocity

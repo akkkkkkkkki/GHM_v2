@@ -1,0 +1,33 @@
+# Four-H-GPU all-training variant of the 15-source 0902 PRoPE experiment.
+#
+# It preserves the 2-DINO/2-train experiment's data, losses, optimizer, and
+# global batch 64, but all four GPUs participate in DDP. Frozen DINO runs
+# inline on each rank before the train forward, at batch 16 per rank.
+
+_base_experiment: 0902_prope_2dino_2train_h
+
+train:
+  batch_size: 16
+  accumulate_grad_batches: 1
+  # Four ranks plus the inline RGB decoders share the host. 8/rank keeps the
+  # total worker/thread count below the 128-core host capacity.
+  num_workers: 8
+
+runtime:
+  devices: 4
+
+logging:
+  # One full epoch is roughly two days for this 113k-sample mixture. Keep a
+  # single rolling full-state checkpoint so a short-lived worker can resume.
+  recovery_checkpoint_interval_minutes: 30
+
+model:
+  pipeline:
+    scene_encoder:
+      load_dinov2: true
+  model_cfg:
+    full_image_condition:
+      feature_backend: inline
+      encoder_batch_size: 256
+      decode_workers: 16
+      video_decode_group_size: 16

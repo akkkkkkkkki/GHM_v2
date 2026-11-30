@@ -1,0 +1,34 @@
+# Direct-pred_cam training with a per-sample 50:50 GT/YOLO visual mixture.
+#
+# Dataset lists and dataset-specific YOLO sidecar roots are inherited from
+# cam0_rel_c0_vel_mix_120_6_hamer_yolo_pred_cam_direct. EgoDex therefore stays
+# excluded. For every returned train sample/window, bbox, f_imgseq, and their
+# masks are selected atomically:
+#   - gt: keep the primary v4 HDF5 values;
+#   - yolo: override from that source's configured hamer_yolo_h5 sidecar.
+#
+# A YOLO-missed hand remains zero/invalid; there is no frame-level GT fallback.
+# Validation is deterministic and always uses YOLO. The choices schema also
+# supports adding a third sidecar (for example gt_aug) per source later.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_yolo_pred_cam_direct
+
+data:
+  train_visual_condition:
+    sampling: per_sample
+    choices:
+      - name: gt
+        type: primary
+        probability: 0.5
+      - name: yolo
+        type: sidecar
+        probability: 0.5
+        required: true
+
+  val_visual_condition:
+    sampling: per_sample
+    choices:
+      - name: yolo
+        type: sidecar
+        probability: 1.0
+        required: true

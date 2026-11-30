@@ -1,0 +1,123 @@
+# mix50_direct_mano0 with only HOT3D supervision replaced by the independent
+# left-shape refit package. All other text/reconstruction sources, EgoDex,
+# 50:50 GT-Aug/YOLO visual sidecars, direct pred_cam, and MANO0 masking are
+# inherited unchanged.
+
+_base_experiment: mix50_direct_mano0
+
+# Eight GPUs x 16 samples keeps the original effective global batch of 128.
+train:
+  batch_size: 16
+  num_workers: 4
+
+runtime:
+  devices: 8
+
+data:
+  train_sources:
+    - name: text120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit/hot3d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      visual_condition: &hot3d_refit_visual_condition
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+            probability: 0.5
+            required: true
+    - name: text120_ego_oakink2clip
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_taco
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/taco/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_hoi4d
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_arctic
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/arctic/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_h2o
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/h2o/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_egodex
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/egodex/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+
+    - name: recon120_ego_arctic
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/arctic/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_h2o
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/h2o/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_hoi4d
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition: *hot3d_refit_visual_condition
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+    - name: recon120_ego_oakink2clip
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_oakink2clip_validall
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/oakink2clip_validall/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_taco
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/taco/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_egodex
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/egodex/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+
+  val_sources:
+    - name: val_recon120_ego_hot3d_hamer_v4_test
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit/hot3d/test
+      max_frames: 120
+      force_no_text: true
+
+model:
+  pipeline:
+    endecoder:
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_rel_c0_vel_ego_no_egodex_hot3d_left_refit.json

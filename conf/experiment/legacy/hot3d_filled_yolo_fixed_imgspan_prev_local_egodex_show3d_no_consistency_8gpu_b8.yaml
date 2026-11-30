@@ -1,0 +1,15 @@
+# No-consistency counterpart with EgoDex and SHOW3D restored.
+# 8 GPUs x 8 samples/GPU x accumulate 1 = effective global batch 64.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_egodex_show3d_8gpu_b8
+
+train:
+  batch_size: 8
+
+model:
+  pipeline:
+    args:
+      weights:
+        go_c0_to_ci_consistency: 0.0
+        transl_c0_to_ci_consistency: 0.0
+

@@ -1,0 +1,22 @@
+# Adjacent-frame global-orientation deltas with offset-aware absolute C0 translation.
+# Inherits the previous-local EgoDex/SHOW3D experiment without changing its datasets,
+# consistency weights or batching. BF16 mixed precision avoids FP16 gradient overflow.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_egodex_show3d_8gpu_b8
+
+model:
+  pipeline:
+    endecoder:
+      encode_type: cam0_prev_go_abs_transl
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_prev_go_abs_transl_mano_only_no_validall_hot3d_left_refit.json
+
+runtime:
+  precision: "bf16-mixed"
+
+train:
+  gradient_clip: 0.0
+  grouped_gradient_clip:
+    enabled: true
+    every_n_steps: 1
+    pred_cam_head_max_norm: 0.5
+    other_max_norm: 1.0

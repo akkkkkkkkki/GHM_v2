@@ -1,0 +1,22 @@
+{
+  "include": [
+    "model",
+    "dataset",
+    "training",
+    "evaluation",
+    "data_packaging",
+    "hand_eval",
+    "demo",
+    "script",
+    "tests"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    "thirdparty",
+    "third_party",
+    "checkpoint",
+    "outputs",
+    "eval_out*"
+  ],
+  "reportMissingImports": "warning"
+}

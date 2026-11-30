@@ -1,0 +1,790 @@
+model:
+  pipeline:
+    _target_: model.hand_pipeline.HandPipeline
+    max_len: 120
+    latent_dim: 512
+    dropout: 0.1
+    endecoder:
+      _target_: model.mano_endecoder.MANOEnDecoder
+      stats_name: global
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_prev_go_abs_transl_mano_only_no_validall_hot3d_left_refit.json
+      stats_key: global
+      encode_type: cam0_prev_go_abs_transl
+      clip_std: false
+      num_hand_joints: 15
+      mano_assets_root: assets/mano_v1_2
+    scene_encoder:
+      _target_: model.scene_encoder.SceneEncoder
+      input_channels: 6
+      image_size:
+      - 224
+      - 224
+      patch_size: 14
+      resize_short_side: 112
+      dinov2_model: dinov2_vitl14
+      freeze_dinov2: true
+      load_dinov2: true
+      local_repo_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint/dinov2
+      local_checkpoint_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint/dinov2_vitl14_pretrain.pth
+      latent_dim: 1024
+      xyz_patch_dim: 256
+      num_output_tokens: null
+      fusion_strategy: concat
+    model_cfg:
+      denoiser:
+        _target_: model.hand_denoiser.HandDenoiser
+        output_dim: 230
+        xt_dim: 230
+        max_len: 120
+        kp2d_dim: 21
+        cliffcam_dim: 3
+        cam_angvel_dim: 6
+        cam_tvel_dim: 3
+        imgseq_dim: 1024
+        scene_token_dim: 1024
+        num_scene_tokens: 256
+        encoded_text_dim: 1024
+        max_text_len: 77
+        latent_dim: 512
+        num_layers: 12
+        num_heads: 16
+        mlp_ratio: 8.0
+        dropout: 0.1
+        use_scene_text_fusion: false
+        context_ca_strategy: split
+        context_ca_mode: every_2
+        text_ca_mode: all
+        text_ca_use_self_attn: false
+        scene_ca_mode: every_2
+        scene_ca_use_self_attn: false
+        pred_cam_dim: 6
+        pred_cam_parameterization: direct
+        pred_cam_stats_path: null
+        pred_cam_stats_key: global
+        pred_cam_direct_init_s: 10.0
+        coord_token_mode: append_text
+        coord_dim: 2
+        mano0_token_mode: append_scene
+        mano0_source: cam
+        mano0_dim: 109
+      diffusion:
+        num_diffusion_timesteps: 1000
+        noise_schedule: cosine
+        schedule_sampler_type: uniform
+        train_timestep_respacing: ''
+        sigma_small: true
+        sampler: ddim
+        test_timestep_respacing: '100'
+        gen_only_test_timestep_respacing: '50'
+        ddim_eta: 0.0
+        guidance_param: 2.0
+    args:
+      in_attr:
+      - kp2d
+      - f_cliffcam
+      - f_cam_angvel
+      - f_cam_tvel
+      - f_imgseq
+      - wrist
+      out_attr:
+      - pred_x_start
+      regression_input_type: normal
+      use_cfg_sampler_for_gen: true
+      cfg_strict_text_uncond: false
+      cfg_consistent_uncond_features: false
+      cfg_preserve_in_uncond: []
+      force_zero_noise: false
+      force_rand_noise: false
+      simple_gate_go_c_by_f_imgseq: true
+      masked_loss_group_size: 0
+      forward_microbatch_size: 0
+      simple_exclude_fields: []
+      consistency_modes:
+      - regression
+      - diffusion
+      go_consistency_modes: null
+      transl_consistency_modes: null
+      go_consistency_diffusion_max_t: null
+      go_c0_rollout_anchor_source: gt
+      go_c0_rollout_modes:
+      - regression
+      - diffusion
+      go_c0_chordal_modes: null
+      go_consistency_diffusion_teacher:
+        mode: moving
+        ema_decay: 0.99
+        match_student_rng: true
+      hot3d_left_shape_supervision:
+        mode: disabled
+        dataset_ids:
+        - hot3d
+        - hot3dclip
+      diffusion_xstart_mix:
+        enabled: false
+        prob: 0.25
+        detach: true
+        min_t_ratio: 0.3
+        warmup_steps: 4000
+        exclude_2d_only: true
+      diffusion_t_loss_weight:
+        enabled: false
+        type: p2
+        gamma: 1.0
+        k: 1.0
+        min_weight: 0.1
+        max_weight: 10.0
+        normalize_mean: true
+        late_power: 1.0
+        early_power: 1.0
+        bins: []
+      transl_c0_diffusion_low_noise:
+        enabled: false
+        max_t_ratio: 0.3
+        extra_weight: 0.0
+        detach_rollout_orientation: false
+      transl_c0_diffusion_timestep_weight:
+        enabled: false
+        min_weight: 0.1
+        power: 2.0
+      touch_args:
+        threshold: 0.1
+        tau: 0.03
+        patch_radius: 3
+        min_z: 0.02
+        fingertip_indices:
+        - 745
+        - 317
+        - 444
+        - 556
+        - 673
+      weights:
+        simple: 0.0833333333
+        cr_j3d: 8.3333333333
+        canonical_j3d: 0.0
+        cr_verts3d: 8.3333333333
+        transl_c: 0.0083333333
+        direct_depth_c: 0.0
+        j2d: 0.0125
+        verts2d: 0.0125
+        global_orient_c: 0.0
+        delta_global_orient_c0_chordal: 0.0
+        delta_global_orient_prev_chordal: 0.0
+        global_orient_c0_rollout_chordal: 0.0083333333
+        global_orient_c0_chordal: 0.0
+        go_c0_to_ci_consistency: 0.0833333333
+        transl_c0_to_ci_consistency: 0.0833333333
+        transl_w: 0.0
+        transl_c0: 0.25
+        touch: 0.0
+        pred_gv_go_transl_c0: 0.0
+        anatomy: 0.0
+    args_denoiser:
+      latent_dim: 512
+      dropout: 0.1
+  model_cfg:
+    text_encoder:
+      load_llm: false
+      llm_version: t5-3b
+      max_text_len: 77
+      local_pretrained_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint/models--t5-3b/snapshots/bed96aab9ee46012a5046386105ee5fd0ac572f0
+      cache_dir: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint
+      local_files_only: true
+    condition_mask:
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 0.1
+      generation_cfg_states:
+        enabled: false
+        text_scene: 0.55
+        text_wrist_scene: 0.3
+        scene_only: 0.15
+      kp2d_input_scope: legacy
+      mask_2d_prob:
+        regression: 1.0
+        diffusion: 1.0
+      mask_wrist_prob:
+        regression: 0.0
+        diffusion: 0.5
+      kp2d_joint_mask_prob: 0.0
+      kp2d_noise_scale: 0.0
+      mask_img_prob: 0.9
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.9
+      mask_fullimg_prob:
+        regression: 0.0
+        diffusion: 0.0
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.75
+          max_num_drops: 3
+          min_drop_nframes: 1
+          max_drop_nframes: 60
+          hand_mode: random_hand
+          sample_scope: no_text
+          mask_cliffcam: true
+          mask_wrist: true
+        diffusion:
+          drop_prob: 0.75
+          max_num_drops: 3
+          min_drop_nframes: 1
+          max_drop_nframes: 60
+          hand_mode: random_hand
+          sample_scope: no_text
+          mask_cliffcam: true
+          mask_wrist: true
+      f_imgseq_supervision_policy: reconstruction_available
+      mask_cliffcam_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_cam_prob: 1.0
+      mask_cam_no_text_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_text_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      visual_mask_uses_source_text: false
+      regression_no_img_mask: true
+    train_modes:
+    - regression
+    - diffusion
+    generation_sources_diffusion_only: false
+    val_loss_tasks:
+      regression: reconstruction
+      diffusion: generation
+    loss_monitor:
+      enabled: true
+      window_size: 100
+      spike_ratio: 3.0
+      cooldown_steps: 20
+      output_filename: loss_spike.jsonl
+      losses:
+      - cr_j3d_loss
+      - j2d_loss
+      - transl_c_loss
+      - transl_w_loss
+    loss_jacobian:
+      enabled: false
+      every_n_steps: 10
+      modes:
+      - regression
+      - diffusion
+      losses: []
+    loss_parameter_jacobian:
+      enabled: false
+      every_n_steps: 1000
+      modes:
+      - regression
+      - diffusion
+      losses: []
+      groups:
+      - last_block
+      - xstart_head
+      - camera_embedder
+    test_mode: generation
+    disable_kp2d_in_reconstruction: true
+    disable_wrist_in_reconstruction: true
+    disable_mano0_in_reconstruction: true
+    reconstruction_inference_mode: regression
+    camera_condition_mode: relative_c0_pose
+    camera_condition_embedding_scale: 1.0
+    camera_condition_noise_augmentation:
+      enabled: false
+      probability: 0.0
+      severity_distribution: log_uniform
+      rotation_6d_std_range:
+      - 0.01
+      - 0.06
+      translation_std_m_range:
+      - 0.005
+      - 0.05
+    mano0_requires_no_f_imgseq: true
+    bbx_augmentation:
+      enabled: false
+      probability: 0.7
+      scale_min: 0.7
+      scale_max: 1.4
+      center_shift_factor: 0.15
+    online_hamer:
+      enabled: false
+      run_during_eval: false
+      checkpoint: null
+      rescale_factor: 1.3333333333333333
+      batch_size: 16
+      preprocess_backend: skimage
+      gaussian_mode: reference
+      temporal_stride: 1
+      amp_dtype: inherit
+      video_workers: 1
+      video_prefetch_buffer: 2
+      missing_image_policy: error
+      image_paths_required: true
+      ego_img_root: null
+      prefer_ego_img_paths_for: []
+      egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+      egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+    online_imgseq: null
+    online_da3:
+      enabled: false
+      run_during_eval: false
+      da3_root: /inspire/hdd/project/robot-dna/ky26130/Depth-Anything-3
+      checkpoint: /inspire/hdd/project/robot-dna/ky26130/Depth-Anything-3/checkpoints
+      process_res: 504
+      process_res_method: upper_bound_resize
+      inference_batch_size: 8
+      decode_workers: 8
+      video_decoder_threads: 1
+      video_open_retries: 3
+      video_retry_delay_seconds: 0.25
+      missing_image_policy: error
+      image_path_prefix_rewrites: []
+      image_paths_required: true
+      ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+      prefer_ego_img_paths_for: []
+      egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+      egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+    full_image_condition:
+      enabled: false
+      feature_backend: inline
+      sidecar_path: null
+      sidecar_dtype: bf16
+      sidecar_map_gib: 512
+      sidecar_pin_memory: true
+      run_during_eval: true
+      input_size:
+      - 224
+      - 224
+      spatial_grid:
+      - 4
+      - 4
+      encoder_batch_size: 16
+      decode_workers: 1
+      video_decode_group_size: 16
+      attention_dim: 512
+      num_heads: 8
+      num_layers: 1
+      temporal_window: 8
+      mlp_ratio: 4.0
+      dropout: 0.1
+      amp_dtype: inherit
+      missing_image_policy: error
+      mark_missing_image_paths_in_mask: false
+      video_decoder_threads: 1
+      video_open_retries: 3
+      video_retry_delay_seconds: 0.25
+      image_path_prefix_rewrites: []
+      image_paths_required: true
+      image_cache_source_root: null
+      image_cache_root: null
+      image_cache_required: false
+      ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+      direct_rgb_root: /inspire/dataset/mano-hand/rgb
+      prefer_ego_img_paths_for: []
+      egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+      egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+    norm_attr_stats:
+      f_cam_angvel: null
+      f_cam_tvel: null
+    norm_attr_clip:
+      f_cam_angvel: null
+      f_cam_tvel: null
+    use_cond_exists_as_input: true
+    normalize_cam_angvel: false
+    mask_cfg:
+      drop_prob: 0.75
+      max_num_drops: 3
+      min_drop_nframes: 1
+      max_drop_nframes: 30
+  _target_: model.gen_hand.GENHAND
+  ignored_weights_prefix:
+  - mano_layer
+  - pipeline.endecoder
+  - pipeline.scene_encoder.rgb_encoder
+  - text_encoder
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: true
+  lr: 0.0001
+  weight_decay: 0.01
+  betas:
+  - 0.9
+  - 0.999
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.LinearWarmupClampedCosineAnnealingLR
+    T_max: 200000
+    eta_min: 5.0e-05
+  interval: step
+  frequency: 1
+train:
+  batch_size: 32
+  num_epochs: 500
+  max_steps: 580000
+  num_workers: 4
+  gradient_clip: 0.0
+  grouped_gradient_clip:
+    enabled: true
+    every_n_steps: 1
+    pred_cam_head_max_norm: 0.5
+    other_max_norm: 1.0
+  accumulate_grad_batches: 1
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 5
+logging:
+  log_every_n_steps: 50
+  progress_refresh_rate: 1
+  save_top_k: 3
+  checkpoint_every_n_epochs: 5
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 10000
+  logger: tensorboard
+  gradient_norm:
+    enabled: false
+    every_n_steps: 1
+    log_module_norms: true
+runtime:
+  precision: bf16-mixed
+  devices: 4
+paths:
+  output_dir: /inspire/hdd/global_user/ky26130/outputs/genhand_full580_seed43_20261106
+  checkpoint_dir: null
+data:
+  source_root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1
+  train_source_root: null
+  val_source_root: null
+  train_sources:
+  - name: text120_ego_hot3d_hamer_v4
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+        probability: 0.5
+        required: true
+  - name: text120_ego_oakink2clip
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/oakink2clip/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: text120_ego_taco
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/taco/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: text120_ego_hoi4d
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/hoi4d/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: text120_ego_arctic
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/ego/arctic/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_yolo_h5
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_gtaug_h5
+        probability: 0.5
+        required: true
+  - name: text120_ego_egodex
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6/egodex/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+  - name: recon120_ego_arctic
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/120h5/ego/arctic/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_yolo_h5
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/arctic_abs40_min60_20260807/hamer_gtaug_h5
+        probability: 0.5
+        required: true
+  - name: recon120_ego_hoi4d
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/hoi4d/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_hot3d_hamer_v4
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+        probability: 0.5
+        required: true
+    sliding_window:
+      enabled: true
+      window_size: 120
+      stride: 30
+      include_short: false
+  - name: recon120_ego_oakink2clip
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/oakink2clip/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_oakink2clip_validall
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/oakink2clip_validall/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_taco
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/taco/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_egodex
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/egodex/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+  - name: recon120_ego_hot3d_aria_v3_raw_train
+    data_dir: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/main/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/gt_aug
+        probability: 0.5
+        required: true
+    external_scene_root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/da3
+    external_scene_required: true
+  - name: text120_ego_xperience
+    data_dir: /inspire/hdd/global_user/ky26130/xperience/main/train
+    max_frames: 120
+    min_frames: 60
+    sequence_length_manifest: /inspire/hdd/global_user/ky26130/xperience/manifests/xperience_actions.jsonl
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/xperience/sidecars/yolo
+        probability: 1.0
+        required: true
+    external_scene_root: /inspire/hdd/global_user/ky26130/xperience/sidecars/native_depth
+    external_scene_required: true
+  - name: text120_ego_holoassist_no_latentact_tasks_test
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_lt120_clean_no_latentact_tasks_test_20260915/holoassist/train
+    sequence_length_manifest: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/staging/holoassist_lt120_clean_no_latentact_tasks_test_20260915/manifests/train.jsonl
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    epoch_sample_rate: 1.0
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+        probability: 0.5
+        required: true
+  val_sources:
+  - name: val_recon120_ego_hot3d_hamer_v4_test
+    data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/test
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+        probability: 1.0
+        required: true
+  - name: val_recon120_ego_hot3d_aria_v3_raw_test
+    data_dir: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/main/test
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/yolo
+        probability: 1.0
+        required: true
+    external_scene_root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_legacy_beta_refit_v1/sidecars/da3
+    external_scene_required: true
+  train_datasets: []
+  train_dataset_weights: null
+  val_datasets: []
+  train_data_dirs: []
+  val_data_dirs: []
+  external_imgseq_root: null
+  external_scene_root: null
+  external_scene_required: true
+  sliding_scene:
+    enabled: true
+    max_open_files: 2
+    roots:
+      xp: /inspire/hdd/global_user/ky26130/xperience_native_depth_frames_v1
+      hoi4d: /inspire/hdd/global_user/ky26130/hoi4d_native_depth_frames_v1
+      da3: /inspire/hdd/global_user/ky26130/sliding10_da3_frames_v1
+    sources:
+      text120_ego_xperience:
+        backend: xp
+        family: xperience
+      text120_ego_hoi4d:
+        backend: hoi4d
+        family: hoi4d
+      recon120_ego_hoi4d:
+        backend: hoi4d
+        family: hoi4d
+      text120_ego_hot3d_hamer_v4:
+        backend: da3
+        family: hot3d
+      recon120_ego_hot3d_hamer_v4:
+        backend: da3
+        family: hot3d
+      text120_ego_oakink2clip:
+        backend: da3
+        family: oakink2clip
+      recon120_ego_oakink2clip:
+        backend: da3
+        family: oakink2clip
+      recon120_ego_oakink2clip_validall:
+        backend: da3
+        family: oakink2clip
+      text120_ego_taco:
+        backend: da3
+        family: taco
+      recon120_ego_taco:
+        backend: da3
+        family: taco
+      text120_ego_arctic:
+        backend: da3
+        family: arctic
+      recon120_ego_arctic:
+        backend: da3
+        family: arctic
+      text120_ego_egodex:
+        backend: da3
+        family: egodex
+      recon120_ego_egodex:
+        backend: da3
+        family: egodex
+      recon120_ego_hot3d_aria_v3_raw_train:
+        backend: existing_static
+      text120_ego_holoassist:
+        backend: existing_static
+      text120_ego_holoassist_no_latentact_tasks_test:
+        backend: existing_static
+  horizontal_flip_augmentation: null
+  visual_condition: null
+  train_visual_condition:
+    sampling: per_sample
+    choices:
+    - name: yolo
+      type: sidecar
+      root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+      probability: 0.5
+      required: true
+    - name: gt_aug
+      type: sidecar
+      root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5
+      probability: 0.5
+      required: true
+  val_visual_condition:
+    sampling: per_sample
+    choices:
+    - name: yolo
+      type: sidecar
+      root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+      probability: 1.0
+      required: true
+  train_max_frames: 120
+  val_max_frames: null
+  train_random_tail_before_downsample_for_text: false
+  train_random_tail_epoch_sampling_for_text:
+    enabled: false
+    stride_frames: 120
+    max_samples_per_sequence: null
+  train_sliding_window_override:
+    enabled: true
+    window_size: 120
+    stride: 10
+    include_short: true
+    consistent_text: true
+  train_epoch_sample_rate_by_source:
+    text120_ego_egodex: 0.37
+  force_no_text: null
+  mask_scene_for_nonzero_window_start: false
+  drop_last_materialized_window_sources: []
+  text_stripped_prob: null
+  text_stripped_prob_by_source: {}
+  coordinate_sidecar_root: null
+  train_coordinate_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_coord_v1
+  val_coordinate_sidecar_root: null
+  coordinate_sidecar_missing_policy: disable_coord
+  train_coordinate_sidecar_missing_policy: disable_coord
+  val_coordinate_sidecar_missing_policy: null
+  coordinate_text_sidecar_root: null
+  train_coordinate_text_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_coord_text_v1
+  val_coordinate_text_sidecar_root: null
+  coordinate_text_sidecar_missing_policy: disable_coord
+  train_coordinate_text_sidecar_missing_policy: disable_coord
+  val_coordinate_text_sidecar_missing_policy: null
+  train_coordinate_text_mode: aligned_coord_text
+  val_coordinate_text_mode: 'off'
+  coordinate_text_mode: 'off'

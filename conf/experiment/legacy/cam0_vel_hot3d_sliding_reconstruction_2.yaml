@@ -1,0 +1,107 @@
+# Pure HOT3D reconstruction training from full-length ego HDF5 sequences.
+# Training uses online 120-frame sliding windows without materializing new h5 files.
+
+train:
+  batch_size: 64
+  num_epochs: 500
+  num_workers: 15
+  gradient_clip: 1.0
+  accumulate_grad_batches: 1
+
+val:
+  batch_size: 4
+  check_val_every_n_epoch: 5
+
+logging:
+  checkpoint_every_n_epochs: 5
+
+runtime:
+  devices: 2
+  precision: "16-mixed"
+
+paths:
+  checkpoint_dir: null
+
+data:
+  source_root: null
+  train_source_root: null
+  val_source_root: null
+  train_sources:
+    - name: hot3d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v5/hot3d/train
+      force_no_text: true
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 1
+        include_short: false
+  val_sources:
+    - name: hot3d
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v5/hot3d/test
+      force_no_text: true
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+  train_datasets: []
+  val_datasets: []
+  train_data_dirs: []
+  val_data_dirs: []
+  train_dataset_weights: null
+  force_no_text: true
+  text_stripped_prob: null
+
+model:
+  model_cfg:
+    test_mode: reconstruction
+    train_modes:
+      - regression
+    val_loss_tasks:
+      regression: reconstruction
+    condition_mask:
+      mask_text_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 1.0
+      mask_scene_prob:
+        regression: 0.0
+        diffusion: 0.0
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.2
+      mask_cam_prob: 1.0
+      mask_2d_prob:
+        regression: 1.0
+        diffusion: 1.0
+      mask_wrist_prob:
+        regression: 0.0
+        diffusion: 0.5
+      mask_img_prob: 0.0
+  pipeline:
+    endecoder:
+      encode_type: cam0_vel
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_vel_ego.json
+      stats_key: global
+    model_cfg:
+      denoiser:
+        pred_cam_stats_key: global
+        context_ca_strategy: "split"
+        coord_token_mode: append_text
+    args:
+      diffusion_xstart_mix:
+        enabled: false
+      diffusion_t_loss_weight:
+        enabled: false
+      regression_input_type: "zero"
+      weights:
+        transl_c: 100.0
+        transl_c0: 1000.0
+        transl_w: 0.0
+        cr_verts3d: 100000.0
+        verts2d: 1000.0
+        touch: 0.0
+    scene_encoder:
+      resize_short_side: 112

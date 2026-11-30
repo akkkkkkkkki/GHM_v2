@@ -1,0 +1,16 @@
+# Depth scaling of the 0910 XP + HoloAssist scratch-training recipe.
+# Model change: 12 -> 18 layers; width 1024 and MLP ratio 4 are inherited.
+_base_experiment: 0910_xperience_holoassist_no_show3d_sliding10_frame_scene_no_recon_wrist_mano0
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        num_layers: 18
+
+train:
+  # Reduce per-forward activation memory: 8 GPUs x 8 samples x accumulation 2.
+  # This preserves the nominal global batch of 128. Masked-loss averaging is
+  # per microbatch, so it is not numerically identical to the parent's 16 x 1.
+  batch_size: 8
+  accumulate_grad_batches: 2

@@ -1,0 +1,9 @@
+# One-variable ablation of Full-big + low-t: keep the joint-infill masking and
+# every other setting unchanged, but supervise the decoded C0 GO rollout only
+# in regression mode, matching the earlier MLP8 and LR-warmup recipes.
+_base_experiment: 0918_xperience_holoassist_full_big_lowt_transl
+
+model:
+  pipeline:
+    args:
+      go_c0_rollout_modes: [regression]

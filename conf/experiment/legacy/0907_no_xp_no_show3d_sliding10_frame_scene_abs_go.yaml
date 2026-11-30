@@ -1,0 +1,24 @@
+# No-Xperience counterpart of the 0907 absolute-GO experiment.
+# Keep the no-XP sliding10 data mix, remove SHOW3D as in the source run, and
+# change only the motion representation to absolute camera-0 GO/transl.
+_base_experiment: 0906_no_xp_sliding10_frame_scene
+
+train:
+  # Match the source 0907 run: 8 GPUs x 16 samples/GPU = global batch 128.
+  batch_size: 16
+
+data:
+  _remove_train_sources:
+    - text120_ego_show3d
+    - recon120_ego_show3d
+
+model:
+  pipeline:
+    endecoder:
+      encode_type: cam0_abs_go_abs_transl
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_cam0_abs_go_abs_transl_mano_only_no_validall_hot3d_left_refit.json
+    args:
+      go_c0_chordal_modes: [regression]
+      weights:
+        global_orient_c0_rollout_chordal: 0.0
+        global_orient_c0_chordal: 0.0083333333

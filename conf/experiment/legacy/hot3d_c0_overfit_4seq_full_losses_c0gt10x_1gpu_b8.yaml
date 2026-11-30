@@ -1,0 +1,33 @@
+# Controlled hybrid: retain the complete original loss stack and strengthen
+# only the two absolute c0 rollout-to-GT objectives by ten times.
+
+_base_experiment: hot3d_c0_overfit_4seq_same_traincfg_1gpu_b8
+
+train:
+  num_epochs: 100
+
+logging:
+  checkpoint_every_n_epochs: 10
+
+model:
+  pipeline:
+    args:
+      weights:
+        simple: 1000.0
+        cr_j3d: 100000.0
+        cr_verts3d: 100000.0
+        transl_c: 100.0
+        direct_depth_c: 0.0
+        j2d: 1000.0
+        verts2d: 1000.0
+        global_orient_c: 0.0
+        delta_global_orient_c0_chordal: 0.0
+        delta_global_orient_prev_chordal: 0.0
+        global_orient_c0_rollout_chordal: 1000.0
+        go_c0_to_ci_consistency: 1000.0
+        transl_c0_to_ci_consistency: 1000.0
+        transl_w: 0.0
+        transl_c0: 10000.0
+        touch: 0.0
+        pred_gv_go_transl_c0: 0.0
+        anatomy: 0.0

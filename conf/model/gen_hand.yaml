@@ -1,0 +1,270 @@
+# GENHAND Model Configuration
+
+defaults:
+  - /pipeline: hand_pipeline  # Load base pipeline config
+  - /encoder@pipeline.endecoder: mano_endecoder
+  - /encoder@pipeline.scene_encoder: scene_encoder # 挂载到pipeline的scene encoder
+  - /denoiser@pipeline.model_cfg.denoiser: hand_denoiser
+  - /diffusion@pipeline.model_cfg.diffusion: diffusion
+  - /text_encoder@model_cfg.text_encoder: t5_base
+  - /condition_mask@model_cfg.condition_mask: default
+  - _self_
+
+_target_: model.gen_hand.GENHAND
+
+# Pipeline config is automatically composed from defaults above
+# No need to manually specify pipeline here
+
+# Model config
+model_cfg:
+  # Training modes
+  train_modes:
+    - regression
+    - diffusion
+  # When enabled, samples from explicit text/generation sources skip the
+  # regression objective. Reconstruction/infill sources still train in every
+  # mode listed above. Disabled by default for checkpoint compatibility.
+  generation_sources_diffusion_only: false
+
+  # Validation task used for each training branch.
+  val_loss_tasks:
+    regression: reconstruction
+    diffusion: generation
+
+  loss_monitor:
+    enabled: true
+    window_size: 100
+    spike_ratio: 3.0
+    cooldown_steps: 20
+    output_filename: loss_spike.jsonl
+    losses:
+      - cr_j3d_loss
+      - j2d_loss
+      - transl_c_loss
+      - transl_w_loss
+
+  # Optional weighted loss-to-motion-output Jacobian diagnostics. Disabled by
+  # default; targeted experiments can compare semantic output groups cheaply.
+  loss_jacobian:
+    enabled: false
+    every_n_steps: 10
+    modes: [regression, diffusion]
+    losses: []
+
+  # Optional exact weighted-loss gradients with respect to selected model
+  # parameters. This performs one retained reverse pass per configured loss on
+  # every DDP rank, so keep it sparse and targeted. Disabled by default.
+  loss_parameter_jacobian:
+    enabled: false
+    every_n_steps: 1000
+    modes: [regression, diffusion]
+    losses: []
+    groups: [last_block, xstart_head, camera_embedder]
+
+  # Test/Inference mode: "generation" or "reconstruction"
+  test_mode: generation  # Change to "reconstruction" for reconstruction task
+  disable_kp2d_in_reconstruction: true
+  # Reconstruction inference never accepts a wrist trajectory. Experiments
+  # opt in here to apply that interface to reconstruction-source training too.
+  disable_wrist_in_reconstruction: false
+  # Reconstruction inference also never accepts a GT initial-MANO token.
+  # Experiments opt in to apply this rule during reconstruction-source training.
+  disable_mano0_in_reconstruction: false
+  reconstruction_inference_mode: regression  # "regression" or "diffusion"
+  # adjacent_velocity reuses the historical per-pair camera motion fields;
+  # relative_c0_pose feeds each frame's accumulated Ci-to-window-C0 pose into
+  # the same 6D rotation and 3D translation embedders.
+  camera_condition_mode: adjacent_velocity
+  # Fixed post-embedder gain for both shared camera modalities.  Relative-C0
+  # experiments can lower this without changing legacy adjacent-velocity runs.
+  camera_condition_embedding_scale: 1.0
+  # Optional training-only corruption of the raw 6D+3D camera condition.
+  # Each sequence gets a Bernoulli add-noise draw and one continuous severity
+  # shared by rotation/translation and reused by regression/diffusion.
+  # Validation and inference stay clean unless the explicit evaluation-noise
+  # environment variables are set.
+  camera_condition_noise_augmentation:
+    enabled: false
+    probability: 0.0
+    severity_distribution: log_uniform
+    rotation_6d_std_range: [0.01, 0.06]
+    translation_std_m_range: [0.005, 0.05]
+  # Initial MANO is a generation-only fallback: do not leak it into a hand
+  # that already has any f_imgseq condition during training or evaluation.
+  mano0_requires_no_f_imgseq: true
+
+  # Training-only bbox geometry augmentation. Disabled by default so existing
+  # experiments retain their original behavior.
+  bbx_augmentation:
+    enabled: false
+    probability: 0.7
+    scale_min: 0.7
+    scale_max: 1.4
+    center_shift_factor: 0.15
+
+  # Optional frozen HaMeR visual frontend.  Disabled experiments keep loading
+  # their cached f_imgseq exactly as before; v6 enables this block and replaces
+  # the transient placeholder from image_paths on every train/eval batch.
+  online_hamer:
+    enabled: false
+    run_during_eval: false
+    checkpoint: null
+    rescale_factor: 1.3333333333333333
+    batch_size: 16
+    # skimage preserves the reference CPU path; torch keeps blur/crop/normalize
+    # on the HaMeR device and uploads each decoded frame only once.
+    preprocess_backend: skimage
+    # "off" is an optional speed/accuracy tradeoff and must be feature-tested.
+    gaussian_mode: reference
+    # Encode every frame by default. Values >1 linearly interpolate frozen
+    # HaMeR tokens between real, randomly augmented temporal anchors.
+    temporal_stride: 1
+    # "inherit" keeps existing experiments under their surrounding precision
+    # context. Online experiments can force fp16/bf16 frozen inference.
+    amp_dtype: inherit
+    # Cross-sequence decoding is bounded; each worker owns its VideoCapture.
+    video_workers: 1
+    video_prefetch_buffer: 2
+    missing_image_policy: error
+    image_paths_required: true
+    ego_img_root: null
+    prefer_ego_img_paths_for: []
+    egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+    egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+
+  # Generic replacement for online_hamer. When set, encoder may be "hamer" or
+  # "wilor"; legacy online_hamer experiments remain supported unchanged.
+  online_imgseq: null
+
+  # Optional frozen DA3 scene frontend. It decodes the first RGB frame of the
+  # currently sampled window, predicts raw metric depth, and projects it with
+  # the resized H5 intrinsics. No depth-to-hand/joint alignment is applied.
+  online_da3:
+    enabled: false
+    run_during_eval: false
+    da3_root: /inspire/hdd/project/robot-dna/ky26130/Depth-Anything-3
+    checkpoint: /inspire/hdd/project/robot-dna/ky26130/Depth-Anything-3/checkpoints
+    process_res: 504
+    process_res_method: upper_bound_resize
+    # Null processes the complete per-rank batch at once. Eight is the current
+    # H100/B=8 default and can be reduced if another experiment has less memory.
+    inference_batch_size: 8
+    decode_workers: 8
+    # Keep each H.264 decoder single-threaded: DDP ranks and decode_workers
+    # already provide outer parallelism. Retry transient filesystem/codec opens.
+    video_decoder_threads: 1
+    video_open_retries: 3
+    video_retry_delay_seconds: 0.25
+    # error: fail on an image-less sample; mask: preserve its motion target but
+    # mark scene conditioning unavailable while other batch items still run DA3.
+    missing_image_policy: error
+    # Optional build-time media prefix replacements, applied to image and
+    # video-frame locators immediately before the online DA3 frontend.
+    image_path_prefix_rewrites: []
+    image_paths_required: true
+    ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+    prefer_ego_img_paths_for: []
+    egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+    egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+
+  # Optional shared full-image condition. Each frame is encoded as a small DINO
+  # patch grid; PRoPE self-attention uses K + world-to-camera extrinsics before
+  # pooling the patches to one 512-D value that joins the existing condition sum.
+  # The final projection starts at zero, so enabling it on an old checkpoint is
+  # initially a no-op while the new branch learns.
+  full_image_condition:
+    enabled: false
+    # inline runs frozen DINO on every training rank. remote_prefetch expects
+    # dedicated DINO workers. sidecar reads a completed persistent LMDB directly
+    # and uses the OS page cache as a shared, reclaimable soft cache.
+    feature_backend: inline
+    sidecar_path: null
+    sidecar_dtype: bf16
+    sidecar_map_gib: 512
+    sidecar_pin_memory: true
+    run_during_eval: true
+    input_size: [224, 224]
+    spatial_grid: [4, 4]
+    encoder_batch_size: 16
+    decode_workers: 1
+    video_decode_group_size: 16
+    attention_dim: 512
+    num_heads: 8
+    num_layers: 1
+    temporal_window: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+    amp_dtype: inherit
+    missing_image_policy: error
+    # When enabled, missing/zero-byte local media clears has_img_mask before
+    # any image-derived condition (including shared full-image PRoPE) is built.
+    mark_missing_image_paths_in_mask: false
+    video_decoder_threads: 1
+    video_open_retries: 3
+    video_retry_delay_seconds: 0.25
+    image_path_prefix_rewrites: []
+    image_paths_required: true
+    # Optional lossless resized-PNG cache. Only datasets below source_root are
+    # redirected; PRoPE still normalizes K with source_image_sizes from cache.
+    image_cache_source_root: null
+    image_cache_root: null
+    image_cache_required: false
+    ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+    direct_rgb_root: /inspire/dataset/mano-hand/rgb
+    prefer_ego_img_paths_for: []
+    egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+    egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+
+  # Normalization stats. Values may be a .pt path or inline {mean, std} lists.
+  # Camera conditions are stored under the f_cam_* keys by prepare_batch.
+  norm_attr_stats:
+    f_cam_angvel: null
+    f_cam_tvel: null
+  norm_attr_clip:
+    f_cam_angvel: null
+    f_cam_tvel: null
+  # norm_attr_stats:
+  #   f_cam_angvel: "path/to/f_cam_angvel_stats.pt"
+  #   f_cam_tvel:
+  #     mean: [0.0, 0.0, 0.0]
+  #     std: [1.0, 1.0, 1.0]
+  # norm_attr_clip:
+  #   f_cam_angvel: 5.0
+  #   f_cam_tvel: 5.0
+
+  # Condition existence as input
+  use_cond_exists_as_input: True # TODO 
+
+  normalize_cam_angvel: false
+  mask_cfg:
+    drop_prob: 0.75
+    max_num_drops: 3
+    min_drop_nframes: 1
+    max_drop_nframes: 30
+
+# Ignored weights (not saved in checkpoint)
+ignored_weights_prefix:
+  - "mano_layer"
+  - "pipeline.endecoder"
+  - "pipeline.scene_encoder.rgb_encoder"
+  - "text_encoder"
+
+
+
+# ===== Quick Modification Guide ===== #
+# To change components, modify the defaults list above:
+#
+# Encoders:
+#   - /encoder@pipeline.scene_encoder: scene_encoder  # or create scene_encoder_large.yaml
+#
+# Denoiser:
+#   - /denoiser@pipeline.model_cfg.denoiser: hand_denoiser  # or create hand_denoiser_small.yaml
+#
+# Diffusion:
+#   - /diffusion@pipeline.model_cfg.diffusion: diffusion  # or create diffusion_fast.yaml
+#
+# Text Encoder:
+#   - /text_encoder@model_cfg.text_encoder: t5_base  # or t5_large
+#
+# Condition Masking:
+#   - /condition_mask@model_cfg.condition_mask: default  # or create aggressive.yaml

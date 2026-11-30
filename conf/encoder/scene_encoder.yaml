@@ -1,0 +1,16 @@
+# Scene Encoder Configuration
+
+_target_: model.scene_encoder.SceneEncoder
+input_channels: 6  # xyz + RGB
+image_size: [224, 224]  # Base size (actual size can vary with aspect ratio)
+patch_size: 14  # DINOv2 patch size
+resize_short_side: 112  # Preserve aspect ratio before scene encoding
+dinov2_model: "dinov2_vitl14"  # Options: dinov2_vits14, dinov2_vitb14, dinov2_vitl14
+freeze_dinov2: true
+load_dinov2: true
+local_repo_path: null  # Local DINOv2 repo checkout
+local_checkpoint_path: null  # Local checkpoint path
+latent_dim: 1024 # 和text encoder出来的1024保持一致
+xyz_patch_dim: 256  # Dimension for XYZ patch embeddings
+num_output_tokens: null  # Use all tokens from DINOv2 (variable based on input size)
+fusion_strategy: "concat"  # Options: "add", "concat", "cross_attn"

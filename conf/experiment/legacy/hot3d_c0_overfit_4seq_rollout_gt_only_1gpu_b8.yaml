@@ -1,0 +1,36 @@
+# Four-sequence HOT3D c0 fit diagnostic with only GT-root objectives.
+#
+# Keep the same model, data routes, visual-condition mixture, optimizer, and
+# latent simple loss as the baseline overfit run. Remove direct-camera,
+# reprojection, geometry, and prediction-to-prediction consistency losses so
+# the remaining physical-space objectives are the full c0 rollouts to GT.
+
+_base_experiment: hot3d_c0_overfit_4seq_same_traincfg_1gpu_b8
+
+train:
+  num_epochs: 100
+
+logging:
+  checkpoint_every_n_epochs: 10
+
+model:
+  pipeline:
+    args:
+      weights:
+        simple: 1000.0
+        cr_j3d: 0.0
+        cr_verts3d: 0.0
+        transl_c: 0.0
+        j2d: 0.0
+        verts2d: 0.0
+        global_orient_c: 0.0
+        delta_global_orient_c0_chordal: 0.0
+        delta_global_orient_prev_chordal: 0.0
+        global_orient_c0_rollout_chordal: 100.0
+        go_c0_to_ci_consistency: 0.0
+        transl_c0_to_ci_consistency: 0.0
+        transl_w: 0.0
+        transl_c0: 1000.0
+        touch: 0.0
+        pred_gv_go_transl_c0: 0.0
+        anatomy: 0.0

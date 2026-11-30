@@ -1,0 +1,77 @@
+# Online-WiLoR replacement built on the newest HOT3D independent left-shape
+# refit + SHOW3D experiment.  The inherited 50:50 YOLO/GT-Aug choice supplies
+# bbox and validity masks; its cached HaMeR f_imgseq is replaced in
+# GENHAND.prepare_batch by a frozen WiLoR refinement token.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit
+
+# Eight ranks x 16 samples preserves the baseline global batch of 128.
+train:
+  batch_size: 16
+  num_workers: 4
+
+runtime:
+  devices: 8
+  precision: "16-mixed"
+
+model:
+  model_cfg:
+    online_hamer:
+      enabled: false
+      run_during_eval: false
+
+    online_imgseq:
+      enabled: true
+      encoder: wilor
+      feature_dim: 1120
+      run_during_eval: true
+      wilor_root: /inspire/hdd/global_user/ky26130/gen_hand/thirdparty/WiLoR
+      checkpoint: /inspire/hdd/global_user/ky26130/gen_hand/thirdparty/WiLoR/pretrained_models/wilor_final.ckpt
+
+      # The base experiment mixes two bbox conventions.  Preserve the crop
+      # semantics used to build each visual-condition sidecar while recomputing
+      # its token online with WiLoR.
+      rescale_factor: 1.3333333333333333
+      rescale_factor_by_visual_condition:
+        yolo: 2.0
+        gt_aug: 1.3333333333333333
+
+      batch_size: 32
+      preprocess_backend: torch
+      gaussian_mode: reference
+      temporal_stride: 8
+      model_dtype: fp16
+      skip_blocks: false
+      # Keep aggregate FFmpeg concurrency conservative across 8 DDP ranks.
+      # Two readers per rank avoids saturating the shared video mount.
+      video_workers: 2
+      video_prefetch_buffer: 4
+      missing_image_policy: error
+      image_paths_required: true
+      # Static-image datasets resolve through the lightweight ego_img indices,
+      # which point at the relocatable add_img RGB cache. EgoDex and SHOW3D keep
+      # their embedded MP4 frame URIs instead.
+      ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+      prefer_ego_img_paths_for:
+        - arctic
+        - h2o
+        - hoi4d
+        - hot3d
+        - oakink2clip
+        - oakink2clip_validall
+        - taco
+      egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+      egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+      # Rewrite build-time media roots to the compute-node mounts without
+      # modifying any HDF5 package or ego_img index.
+      image_path_prefix_rewrites:
+        - source: /inspire/dataset/show3d
+          target: ${oc.env:SHOW3D_MEDIA_ROOT,/inspire/dataset/show3d}
+        - source: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/add_img
+          target: ${oc.env:MANO_HAND_RGB_ROOT,/inspire/dataset/mano-hand/rgb}
+
+    # The inherited data pipeline already samples a detector bbox or an
+    # augmented-GT bbox atomically for every sample.  Do not perturb GT-Aug a
+    # second time; online WiLoR consumes the selected bbox above.
+    bbx_augmentation:
+      enabled: false

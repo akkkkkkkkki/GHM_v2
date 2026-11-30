@@ -1,0 +1,51 @@
+# 0901 full-data + HOT3D raw experiment with shared full-image PRoPE.
+#
+# Inherits all 16 train sources and both validation sources from
+# 0901_add_hot3d_raw. The only modeling addition is the full-image PRoPE branch.
+# HOT3D raw VRS locators are redirected to the lossless 224x224 pinhole-PNG
+# cache; source_image_sizes in each cache manifest keep K normalization at the
+# original 1408x1408 camera resolution.
+
+_base_experiment: 0901_add_hot3d_raw
+
+model:
+  model_cfg:
+    full_image_condition:
+      enabled: true
+      run_during_eval: true
+      input_size: [224, 224]
+      spatial_grid: [4, 4]
+      encoder_batch_size: 16
+      attention_dim: 512
+      num_heads: 8
+      num_layers: 1
+      temporal_window: 8
+      mlp_ratio: 4.0
+      dropout: 0.1
+      amp_dtype: bf16
+      missing_image_policy: error
+      # Legacy clip sources contain a few zero-byte PNGs. Record them as
+      # has_img_mask=false before any image-derived condition is constructed.
+      mark_missing_image_paths_in_mask: true
+      video_decoder_threads: 1
+      video_open_retries: 3
+      video_retry_delay_seconds: 0.25
+      image_path_prefix_rewrites:
+        - source: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/add_img
+          target: /inspire/dataset/mano-hand/rgb
+      image_paths_required: true
+      image_cache_source_root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_v1/main
+      image_cache_root: /inspire/hdd/global_user/ky26130/hot3d_raw/splits/current_no_overlap_v1/sidecars/prope_rgb_png
+      image_cache_required: true
+      ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+      # Preferred over the legacy ego_img HDF5 index. This mount is available
+      # on the H-card jobs where qb-ilm2 may be absent.
+      direct_rgb_root: /inspire/dataset/mano-hand/rgb
+      prefer_ego_img_paths_for: []
+      egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+      egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+
+    condition_mask:
+      mask_fullimg_prob:
+        regression: 0.0
+        diffusion: 0.0

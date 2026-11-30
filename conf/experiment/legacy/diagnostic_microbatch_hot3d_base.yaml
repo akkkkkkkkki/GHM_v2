@@ -1,0 +1,43 @@
+# Small, real-data diagnostic base for isolating local microbatch behavior.
+# Keep the production model/loss recipe but restrict indexing to one HOT3D
+# source so a controlled A/B can start quickly on an occupied workstation.
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_inputmask_2gpu_b32
+
+data:
+  train_sources:
+    - name: text120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+      max_frames: 80
+      force_no_text: false
+      text_stripped_prob: 0.5
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+            probability: 0.5
+            required: true
+  val_sources:
+    - name: val_recon120_ego_hot3d_hamer_v4_test
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/test
+      max_frames: 80
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+            probability: 1.0
+            required: true
+  train_dataset_weights: null
+
+val:
+  check_val_every_n_epoch: 1

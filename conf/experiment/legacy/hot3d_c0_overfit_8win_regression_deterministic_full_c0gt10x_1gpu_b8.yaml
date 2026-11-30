@@ -1,0 +1,65 @@
+# Strict memorization sanity check for the c0 rollout path.
+#
+# Unlike the regular four-sequence experiment, this variant removes the
+# diffusion task and all per-visit stochasticity: it uses only the eight fixed
+# reconstruction windows, one fixed YOLO visual sidecar, no feature-span masks,
+# and no dropout.  With batch size eight, every optimizer step sees the complete
+# diagnostic set.
+
+_base_experiment: hot3d_c0_overfit_4seq_full_losses_c0gt10x_1gpu_b8
+
+train:
+  num_epochs: 300
+
+val:
+  batch_size: 8
+  check_val_every_n_epoch: 10
+
+logging:
+  checkpoint_every_n_epochs: 50
+
+model:
+  pipeline:
+    dropout: 0.0
+    model_cfg:
+      denoiser:
+        dropout: 0.0
+    args_denoiser:
+      dropout: 0.0
+
+  model_cfg:
+    train_modes:
+      - regression
+    condition_mask:
+      kp2d_joint_mask_prob: 0.0
+      kp2d_noise_scale: 0.0
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.0
+        diffusion:
+          drop_prob: 0.0
+
+data:
+  train_sources:
+    - &fixed_recon_source
+      name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+            probability: 1.0
+            required: true
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+
+  val_sources:
+    - *fixed_recon_source

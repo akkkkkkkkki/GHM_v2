@@ -1,0 +1,11 @@
+# Controlled four-sequence/eight-window memorization test for joint
+# regression+diffusion training.  It is identical to the successful span-0.75
+# regression-only run except that both training modes execute on every batch.
+
+_base_experiment: hot3d_c0_overfit_8win_regression_span75_prev_go_abs_transl_c0gt10x_1gpu_b8
+
+model:
+  model_cfg:
+    train_modes:
+      - regression
+      - diffusion

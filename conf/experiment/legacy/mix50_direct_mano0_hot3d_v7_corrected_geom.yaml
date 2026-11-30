@@ -1,0 +1,117 @@
+# Stable mix50_direct_mano0 experiment with HOT3D v7 corrected-left geometry
+# supervision. V7 keeps the original HOT3D MANO parameters, updates only the
+# corrected-left kp2d/bbox targets, and masks direct simple-loss supervision of
+# the HOT3D left beta. Existing cr_j3d/cr_verts3d losses remain unchanged.
+
+_base_experiment: mix50_direct_mano0
+
+data:
+  train_sources:
+    - name: text120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v7/hot3d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      visual_condition: &hot3d_v7_visual_condition
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_v7
+            probability: 0.5
+            required: true
+    - name: text120_ego_oakink2clip
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_taco
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/taco/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_hoi4d
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_arctic
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/arctic/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_h2o
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/h2o/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+    - name: text120_ego_egodex
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/ego/egodex/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+
+    - name: recon120_ego_arctic
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/arctic/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_h2o
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/h2o/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_hoi4d
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/hoi4d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v7/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition: *hot3d_v7_visual_condition
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+    - name: recon120_ego_oakink2clip
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/oakink2clip/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_oakink2clip_validall
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/oakink2clip_validall/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_taco
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/taco/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: recon120_ego_egodex
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/120h5/ego/egodex/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+
+  val_sources:
+    - name: val_recon120_ego_hot3d_hamer_v4_test
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v7/hot3d/test
+      max_frames: 120
+      force_no_text: true
+
+model:
+  pipeline:
+    args:
+      hot3d_left_shape_supervision:
+        mode: corrected_geometry
+        dataset_ids: [hot3d, hot3dclip]

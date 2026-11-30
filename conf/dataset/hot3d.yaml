@@ -1,0 +1,8 @@
+name: hot3d
+train_split: train
+val_split: test
+train_max_frames: 120
+val_max_frames: 150
+text_stripped_prob: null
+force_no_text: true
+weight: 1.0

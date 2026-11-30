@@ -1,0 +1,7 @@
+# ARCTIC abs40/input-mask ablation with the final pre-materialized
+# reconstruction window removed from every ARCTIC source sequence.
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_arctic_abs40_inputmask_2gpu_b32
+
+data:
+  drop_last_materialized_window_sources:
+    - recon120_ego_arctic

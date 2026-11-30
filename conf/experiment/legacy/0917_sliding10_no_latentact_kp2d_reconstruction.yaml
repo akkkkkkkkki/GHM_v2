@@ -1,0 +1,42 @@
+# No-LatentAct-overlap data and aligned sliding-coordinate text from 0915,
+# but restore regression+diffusion training for every source. Noisy kp2d is an
+# additional condition only for explicit reconstruction/infill sources.
+_base_experiment: 0915_sliding10_text_sidecar_no_latentact_test
+
+model:
+  model_cfg:
+    generation_sources_diffusion_only: false
+    disable_kp2d_in_reconstruction: false
+    # Inactive in this recipe, but keep the resolved config worker-portable.
+    online_da3:
+      da3_root: /inspire/hdd/global_user/ky26130/Depth-Anything-3
+      checkpoint: /inspire/hdd/global_user/ky26130/Depth-Anything-3/checkpoints
+      ego_img_root: null
+    full_image_condition:
+      ego_img_root: null
+    condition_mask:
+      kp2d_input_scope: reconstruction
+      mask_2d_prob:
+        regression: 0.5
+        diffusion: 0.5
+      kp2d_joint_mask_prob: 0.03
+      kp2d_noise_scale: 0.01
+  pipeline:
+    model_cfg:
+      denoiser:
+        # Larger FFN capacity; this is a joint kp2d + capacity experiment.
+        mlp_ratio: 8.0
+
+train:
+  batch_size: 16
+  accumulate_grad_batches: 1
+
+# Match 0912_xperience_holoassist_lr_warmup4k_min5e5: optimizer-step warmup
+# from 5e-5 to the inherited 1e-4 base LR, then cosine decay back to 5e-5.
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.LinearWarmupClampedCosineAnnealingLR
+    T_max: 200000
+    eta_min: 0.00005
+  interval: step
+  frequency: 1

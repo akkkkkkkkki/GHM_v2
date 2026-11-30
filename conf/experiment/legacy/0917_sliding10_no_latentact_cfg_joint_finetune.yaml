@@ -1,0 +1,25 @@
+# CFG repair finetune from the 0915 step-120k checkpoint. Data, objectives,
+# optimizer, and source routing are inherited unchanged. Only explicit
+# generation-source diffusion samples use the mutually exclusive states below.
+_base_experiment: 0915_sliding10_text_sidecar_no_latentact_test
+
+model:
+  model_cfg:
+    condition_mask:
+      generation_cfg_states:
+        enabled: true
+        # Ordinary text generation remains the majority task. Wrist-conditioned
+        # examples teach joint text+wrist guidance; scene_only trains the CFG
+        # base branch seen during sampling.
+        text_scene: 0.55
+        text_wrist_scene: 0.30
+        scene_only: 0.15
+  pipeline:
+    args:
+      # Zero both text values and text/coordinate presence flags in CFG uncond.
+      cfg_strict_text_uncond: true
+      # Make frame-condition values agree with their uncond existence flags.
+      cfg_consistent_uncond_features: true
+      # generation_wrist jointly guides text+wrist. Scene and the existing
+      # initial-MANO base condition remain shared by the two CFG branches.
+      cfg_preserve_in_uncond: []

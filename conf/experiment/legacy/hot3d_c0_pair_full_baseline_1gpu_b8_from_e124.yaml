@@ -1,0 +1,49 @@
+# Paired full-distribution screening branch resumed from the production
+# epoch-124 checkpoint.  This branch preserves the original loss map exactly;
+# its sibling changes only the two absolute c0 rollout-to-GT weights.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_egodex_show3d_h2o_no_arctic_text_go_rollout_8gpu_b8
+
+train:
+  batch_size: 8
+  num_epochs: 130
+  num_workers: 4
+
+runtime:
+  devices: 1
+
+# Lock the optimizer value used by the common checkpoint.  The full optimizer
+# target/betas/weight decay still come from conf/optimizer/adam.yaml.
+optimizer:
+  lr: 1.0e-4
+
+logging:
+  log_every_n_steps: 1
+  checkpoint_every_n_epochs: 5
+  gradient_norm:
+    enabled: true
+    every_n_steps: 10
+    log_module_norms: true
+
+model:
+  pipeline:
+    args:
+      weights:
+        simple: 1000.0
+        cr_j3d: 100000.0
+        cr_verts3d: 100000.0
+        transl_c: 100.0
+        direct_depth_c: 0.0
+        j2d: 1000.0
+        verts2d: 1000.0
+        global_orient_c: 0.0
+        delta_global_orient_c0_chordal: 0.0
+        delta_global_orient_prev_chordal: 0.0
+        global_orient_c0_rollout_chordal: 100.0
+        go_c0_to_ci_consistency: 1000.0
+        transl_c0_to_ci_consistency: 1000.0
+        transl_w: 0.0
+        transl_c0: 1000.0
+        touch: 0.0
+        pred_gv_go_transl_c0: 0.0
+        anatomy: 0.0

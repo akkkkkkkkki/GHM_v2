@@ -1,0 +1,12 @@
+# Controlled memorization ablation: identical to the deterministic eight-window
+# abs-translation overfit run except that regression image-feature span masking
+# is restored to the formal experiment's 0.75 probability.
+
+_base_experiment: hot3d_c0_overfit_8win_regression_deterministic_prev_go_abs_transl_c0gt10x_1gpu_b8
+
+model:
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.75

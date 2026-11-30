@@ -1,0 +1,75 @@
+# Direct f_cond -> MANO latent regression baseline.
+
+defaults:
+  - /pipeline: hand_pipeline
+  - /encoder@pipeline.endecoder: mano_endecoder
+  - /encoder@pipeline.scene_encoder: scene_encoder
+  - /denoiser@pipeline.model_cfg.denoiser: hand_denoiser
+  - /diffusion@pipeline.model_cfg.diffusion: diffusion
+  - /text_encoder@model_cfg.text_encoder: t5_base
+  - /condition_mask@model_cfg.condition_mask: default
+  - _self_
+
+_target_: experiments.hamer_mlp.models.HamerMLPRegression
+
+pipeline:
+  scene_encoder: null
+  model_cfg:
+    denoiser:
+      _target_: experiments.hamer_mlp.models.FCondMLPDenoiser
+      output_dim: 230
+      xt_dim: 230
+      latent_dim: 512
+      num_layers: 4
+      dropout: 0.1
+      pred_cam_dim: 6
+      pred_cam_parameterization: stats_affine
+      pred_cam_stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/pred_cam_stats.json
+      pred_cam_stats_key: global
+      pred_cam_direct_init_s: 10.0
+
+model_cfg:
+  train_modes:
+    - regression
+  test_mode: reconstruction
+  text_encoder:
+    load_llm: false
+  use_cond_exists_as_input: true
+  normalize_cam_angvel: false
+  mask_cfg:
+    drop_prob: 0.75
+    max_num_drops: 3
+    min_drop_nframes: 1
+    max_drop_nframes: 30
+  loss_monitor:
+    enabled: true
+    window_size: 100
+    spike_ratio: 3.0
+    cooldown_steps: 20
+    output_filename: loss_spike.jsonl
+    losses:
+      - cr_j3d_loss
+      - j2d_loss
+      - transl_c_loss
+      - transl_w_loss
+
+baseline_cfg:
+  input_dim: 1024
+  hidden_dim: 1024
+  num_layers: 4
+  dropout: 0.1
+  layer_norm: true
+  output_dim: 230
+  pred_cam_dim: 6
+  pred_cam_parameterization: stats_affine
+  pred_cam_stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/pred_cam_stats.json
+  pred_cam_stats_key: global
+  pred_cam_direct_init_s: 10.0
+  freeze_unused_pipeline: true
+
+ignored_weights_prefix:
+  - "mano_layer"
+  - "pipeline.endecoder"
+  - "pipeline.scene_encoder.rgb_encoder"
+  - "text_encoder"
+  - "pipeline.diffusion"

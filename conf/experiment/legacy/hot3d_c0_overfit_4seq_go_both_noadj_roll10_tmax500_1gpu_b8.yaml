@@ -1,0 +1,10 @@
+# Factorial G: exact counterpart of D, except diffusion GO consistency is
+# supervised only for samples at t <= 500. This causally tests whether the
+# high-noise half of the diffusion schedule drives the rising consistency loss.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_both_noadj_roll10_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      go_consistency_diffusion_max_t: 500

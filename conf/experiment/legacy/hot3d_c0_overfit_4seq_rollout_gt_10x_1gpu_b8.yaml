@@ -1,0 +1,11 @@
+# Controlled follow-up to rollout_gt_only: keep every setting fixed and make
+# the two explicit c0-to-GT rollout objectives ten times stronger.
+
+_base_experiment: hot3d_c0_overfit_4seq_rollout_gt_only_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      weights:
+        global_orient_c0_rollout_chordal: 1000.0
+        transl_c0: 10000.0

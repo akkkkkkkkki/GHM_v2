@@ -1,0 +1,10 @@
+# Factorial C: add the diffusion GO pseudo-teacher to the balanced strong-GT
+# setting.  C minus the existing reg-only balanced run isolates diffusion
+# moving-teacher behavior while adjacent/rollout GT supervision stays fixed.
+
+_base_experiment: hot3d_c0_overfit_4seq_go_split_gtadj_balanced_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      go_consistency_modes: [regression, diffusion]

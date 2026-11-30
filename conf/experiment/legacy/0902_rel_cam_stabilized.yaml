@@ -1,0 +1,16 @@
+# Combined candidate after the two isolated ablations are checked.
+
+_base_experiment: 0902_rel_cam_condition_regularized
+
+model:
+  pipeline:
+    args:
+      go_c0_rollout_modes: [regression]
+      transl_c0_diffusion_timestep_weight:
+        enabled: true
+        min_weight: 0.1
+        power: 2.0
+      weights:
+        delta_global_orient_prev_chordal: 1000.0
+        global_orient_c0_rollout_chordal: 10.0
+        transl_c0: 1000.0

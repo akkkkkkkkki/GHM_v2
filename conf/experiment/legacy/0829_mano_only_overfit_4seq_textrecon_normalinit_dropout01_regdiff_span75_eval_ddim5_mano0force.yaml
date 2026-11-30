@@ -1,0 +1,6 @@
+_base_experiment: 0829_mano_only_overfit_4seq_textrecon_normalinit_dropout01_regdiff_span75_eval_ddim5
+
+model:
+  model_cfg:
+    # Diagnostic only: retain the frame-0 MANO token even when f_imgseq exists.
+    mano0_requires_no_f_imgseq: false

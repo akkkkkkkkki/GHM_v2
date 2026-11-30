@@ -1,0 +1,52 @@
+# Eight-GPU HOT3D-only full-image PRoPE training matched to formal 0830.
+#
+# 0830_hot3d_only_cam_rel_fit inherits the model, optimizer, scheduler, loss,
+# masks, normal regression input, relative-C0 camera condition, and the
+# regression+diffusion train modes from 0830_rel_cam_full_normal. It replaces
+# the full 15-source data mix with HOT3D text/reconstruction sources only.
+# This experiment adds the shared full-image PRoPE condition branch and restores
+# the formal 0830 launch scale: 8 GPUs x batch 8/GPU x accumulate 1.
+
+_base_experiment: 0830_hot3d_only_cam_rel_fit
+
+train:
+  batch_size: 8
+
+runtime:
+  devices: 8
+
+model:
+  model_cfg:
+    full_image_condition:
+      enabled: true
+      run_during_eval: true
+      input_size: [224, 224]
+      spatial_grid: [4, 4]
+      encoder_batch_size: 16
+      attention_dim: 512
+      num_heads: 8
+      num_layers: 1
+      temporal_window: 8
+      mlp_ratio: 4.0
+      dropout: 0.1
+      amp_dtype: bf16
+      missing_image_policy: error
+      # Turn missing/zero-byte local RGB files into data availability, then let
+      # has_img_mask gate every image-derived condition including PRoPE.
+      mark_missing_image_paths_in_mask: true
+      video_decoder_threads: 1
+      video_open_retries: 3
+      video_retry_delay_seconds: 0.25
+      image_path_prefix_rewrites:
+        - source: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/add_img
+          target: /inspire/dataset/mano-hand/rgb
+      image_paths_required: true
+      ego_img_root: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/ego_img
+      prefer_ego_img_paths_for: []
+      egodex_train_video_root: /inspire/hdd/global_user/ky26130/egodex/egodex-clips
+      egodex_test_video_root: /inspire/hdd/global_user/ky26130/egodex/test
+
+    condition_mask:
+      mask_fullimg_prob:
+        regression: 0.0
+        diffusion: 0.0

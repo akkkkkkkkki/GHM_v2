@@ -1,0 +1,15 @@
+# Strict c0-only supervision diagnostic.
+#
+# Keep the existing 230-D architecture for checkpoint/code compatibility, but
+# remove direct moving-camera orientation from the latent simple loss. The
+# inherited loss stack already leaves only simple loss plus c0 orientation and
+# translation rollout-to-GT objectives active. pred_cam is still emitted by the
+# head, but receives no loss or gradient in this experiment.
+
+_base_experiment: hot3d_c0_overfit_4seq_rollout_gt_only_1gpu_b8
+
+model:
+  pipeline:
+    args:
+      simple_exclude_fields:
+        - global_orient_c_r6d

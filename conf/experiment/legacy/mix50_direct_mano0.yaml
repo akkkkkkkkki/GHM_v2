@@ -1,0 +1,22 @@
+# Keep image and image-sequence conditions during training while applying
+# 10% text dropout to diffusion samples for classifier-free guidance.
+#
+# All datasets, the 50:50 GT-Aug/YOLO visual mixture, and direct pred_cam
+# settings are inherited unchanged from the base experiment.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_gtaug50_yolo50_pred_cam_direct
+
+model:
+  model_cfg:
+    # Use first-frame MANO only for generation-style hands whose final
+    # conditioning mask contains no f_imgseq in the entire sequence.
+    # Reconstruction hands with f_imgseq therefore receive no MANO0 values.
+    mano0_requires_no_f_imgseq: true
+    condition_mask:
+      mask_img_prob: 0.9
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.9
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 0.1

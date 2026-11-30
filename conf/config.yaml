@@ -1,0 +1,132 @@
+# Configuration for GENHAND model
+
+defaults:
+  - model: gen_hand
+  - optimizer: adam
+  - scheduler: cosine
+  - _self_
+
+# Training
+train:
+  batch_size: 96 # 试试
+  num_epochs: 1000
+  # Negative values let max_epochs control training, matching Lightning.
+  max_steps: -1
+  num_workers: 47
+  gradient_clip: 1.0
+  grouped_gradient_clip:
+    enabled: false
+    every_n_steps: 1
+    pred_cam_head_max_norm: 0.5
+    other_max_norm: 1.0
+  accumulate_grad_batches: 1 # 前向n次回传一次
+
+# Validation
+val:
+  batch_size: 1
+  check_val_every_n_epoch: 5
+
+# Logging
+logging:
+  log_every_n_steps: 50
+  progress_refresh_rate: 1
+  save_top_k: 3
+  checkpoint_every_n_epochs: 20
+  # 0 disables the rolling full-state recovery checkpoint.
+  recovery_checkpoint_interval_minutes: 0
+  # Mutually exclusive with recovery_checkpoint_interval_minutes. The rolling
+  # callback keeps one physical full-state checkpoint plus a last.ckpt link.
+  recovery_checkpoint_every_n_train_steps: 0
+  # 1 keeps only the latest recovery; -1 retains every periodic full-state save.
+  recovery_checkpoint_save_top_k: 1
+  logger: tensorboard
+  gradient_norm:
+    enabled: false
+    every_n_steps: 1
+    log_module_norms: true
+
+runtime:
+  precision: "16-mixed"
+  devices: 1
+
+# Paths
+# Machine-specific overrides belong in conf/config.local.yaml (gitignored).
+paths:
+  output_dir: null
+  checkpoint_dir: null
+
+data:
+  source_root: null
+  train_source_root: null
+  val_source_root: null
+  train_sources: null
+  val_sources: null
+  train_datasets: [oakink2clip]
+  train_dataset_weights: null
+  val_datasets: [oakink2clip]
+  train_data_dirs: []
+  val_data_dirs: []
+  external_imgseq_root: null
+  external_scene_root: null
+  external_scene_required: true
+  # Opt-in, training-only window-first offline scene cache. Legacy runs stay static.
+  sliding_scene: null
+  # Opt-in, training-only full-sample mirror. Experiment configs must specify
+  # enabled/probability/scope; null preserves every existing recipe.
+  horizontal_flip_augmentation: null
+  # Optional atomic bbox/f_imgseq source selection. Split-specific values take
+  # precedence over the shared visual_condition fallback.
+  visual_condition: null
+  train_visual_condition: null
+  val_visual_condition: null
+  train_max_frames: 120
+  val_max_frames: null
+  # Training-only: for text sources longer than max_frames, sample start from
+  # [0, length - max_frames], then uniformly downsample [start, end].
+  train_random_tail_before_downsample_for_text: false
+  # Optional second switch: expose multiple virtual samples for long text
+  # sequences. Legal starts are split into balanced bins, one draw per bin per
+  # epoch. With stride_frames=120 this yields ceil(length / 120) samples.
+  train_random_tail_epoch_sampling_for_text:
+    enabled: false
+    stride_frames: 120
+    max_samples_per_sequence: null
+  # Optional authoritative window policy for every train source. This is kept
+  # separate from per-source sliding_window so inherited source lists can be
+  # switched together by a follow-up experiment.
+  train_sliding_window_override: null
+  # Per-source fraction of each original sequence's virtual windows selected
+  # on every epoch. Requires --batching-mode sequence.
+  train_epoch_sample_rate_by_source: null
+  # null keeps per-source dataset YAML settings. true/false overrides every
+  # train/val source, including explicit data dirs.
+  force_no_text: null
+  # Scene tensors in sliced windows still describe source frame 0. When true,
+  # only windows whose source-relative start is 0 may use the scene condition.
+  mask_scene_for_nonzero_window_start: false
+  # Optional source names whose pre-materialized window directories should
+  # omit the final window of every source sequence (when at least two exist).
+  drop_last_materialized_window_sources: []
+  # null keeps legacy uniform text-option sampling. When set, only h5 files
+  # with text_option_coord_state use this probability for without_coord options.
+  text_stripped_prob: 0.5
+  text_stripped_prob_by_source: {}
+  # Optional per-package moving-object coordinate sidecar.  Kept disabled in
+  # the base config; sliding-text experiments opt in explicitly.
+  coordinate_sidecar_root: null
+  train_coordinate_sidecar_root: null
+  val_coordinate_sidecar_root: null
+  coordinate_sidecar_missing_policy: disable_coord
+  train_coordinate_sidecar_missing_policy: null
+  val_coordinate_sidecar_missing_policy: null
+  # Optional second sidecar containing the exact window-rewritten captions
+  # and their frozen T5 embeddings.  It is only consumed by aligned_coord_text.
+  coordinate_text_sidecar_root: null
+  train_coordinate_text_sidecar_root: null
+  val_coordinate_text_sidecar_root: null
+  coordinate_text_sidecar_missing_policy: disable_coord
+  train_coordinate_text_sidecar_missing_policy: null
+  val_coordinate_text_sidecar_missing_policy: null
+  train_coordinate_text_mode: "off"
+  val_coordinate_text_mode: "off"
+  coordinate_text_mode: "off"

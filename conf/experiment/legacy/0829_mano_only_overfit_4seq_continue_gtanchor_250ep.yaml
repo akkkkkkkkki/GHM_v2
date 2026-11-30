@@ -1,0 +1,6 @@
+_base_experiment: 0829_mano_only_overfit_4seq_textrecon_normalinit_dropout01_regdiff_span75
+
+model:
+  pipeline:
+    args:
+      go_c0_rollout_anchor_source: gt

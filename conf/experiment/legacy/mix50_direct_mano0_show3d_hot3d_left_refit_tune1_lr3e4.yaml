@@ -1,0 +1,7 @@
+# Wave-2 one-factor trial: AdamW learning rate 3.0e-4.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_tune1_base
+
+optimizer:
+  lr: 3.0e-4
+

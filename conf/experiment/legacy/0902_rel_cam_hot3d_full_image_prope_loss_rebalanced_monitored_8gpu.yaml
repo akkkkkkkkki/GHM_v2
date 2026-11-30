@@ -1,0 +1,25 @@
+# Parameter-space gradient sentinel for the conservative rebalanced run.
+#
+# This is intentionally a separate experiment so the causal baseline remains
+# available with diagnostics disabled.  The exact gradients do not populate
+# ``parameter.grad`` or alter RNG state, but each sampled step performs extra
+# retained reverse traversals.  Validate this variant with the 8-GPU smoke
+# action before using it for a formal run.
+
+_base_experiment: 0902_rel_cam_hot3d_full_image_prope_loss_rebalanced_8gpu
+
+model:
+  model_cfg:
+    loss_parameter_jacobian:
+      enabled: true
+      every_n_steps: 500
+      modes: [regression, diffusion]
+      losses:
+        - simple_loss
+        - cr_j3d_loss
+        - delta_global_orient_prev_chordal_loss
+        - global_orient_c0_rollout_chordal_loss
+        - transl_c0_loss
+        - transl_c0_diffusion_timestep_weighted_loss
+        - transl_c0_to_ci_consistency_loss
+      groups: [last_block, xstart_head, camera_embedder]

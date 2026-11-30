@@ -1,0 +1,17 @@
+# Diffusion-only training ablation for the direct pred_cam experiment.
+#
+# Data, visual-sidecar sampling, condition masking, optimizer, scheduler, and
+# training duration are inherited unchanged. Reconstruction inference is kept
+# on the same deterministic regression path as the other ablation runs; a
+# later evaluation-only override can select DDIM sampling with 1/2/5 steps.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_gtaug50_yolo50_pred_cam_direct_nomask_textdrop10
+
+model:
+  model_cfg:
+    train_modes:
+      - diffusion
+    val_loss_tasks:
+      diffusion: reconstruction
+    reconstruction_inference_mode: regression
+

@@ -1,0 +1,17 @@
+# Consistency-enabled 8x8 previous-local experiment with balanced joint-only data.
+#
+# DatasetLengthBucketBatchSampler interprets these values as relative target
+# batch masses per source (not multipliers of the raw file counts).  The eleven
+# MANO-supervised sources default to weight 1.0, while the four EgoDex/SHOW3D
+# joint-only sources use 0.6875 each, giving
+#
+#   4 * 0.6875 / (11 * 1.0 + 4 * 0.6875) = 0.20.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_egodex_show3d_8gpu_b8
+
+data:
+  train_dataset_weights:
+    text120_ego_egodex: 0.6875
+    text120_ego_show3d: 0.6875
+    recon120_ego_egodex: 0.6875
+    recon120_ego_show3d: 0.6875

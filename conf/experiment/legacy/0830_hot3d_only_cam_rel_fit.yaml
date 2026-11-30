@@ -1,0 +1,61 @@
+# Single-GPU HOT3D-only fitting run matched to the formal 0830 experiment.
+# Inherit every model, optimizer, scheduler, loss, masking, normal regression
+# initialization, and regression+diffusion setting from 0830. Override only
+# the data mix and single-GPU runtime needed for the local fitting probe.
+
+_base_experiment: 0830_rel_cam_full_normal
+
+train:
+  batch_size: 8
+  num_workers: 4
+
+runtime:
+  devices: 1
+
+logging:
+  checkpoint_every_n_epochs: 1
+  log_every_n_steps: 10
+
+val:
+  check_val_every_n_epoch: 1
+
+data:
+  train_sources:
+    - name: text120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      visual_condition: &hot3d_refit_visual_condition
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+            probability: 0.5
+            required: true
+
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition: *hot3d_refit_visual_condition
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+
+  val_sources:
+    - name: val_recon120_ego_hot3d_hamer_v4_test
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/test
+      max_frames: 120
+      force_no_text: true
+
+  train_dataset_weights: null

@@ -1,0 +1,36 @@
+# Four-sequence overfit control matching the formal text/reconstruction routing:
+#   1. a text route where diffusion visual masking is active;
+#   2. a force-no-text reconstruction route where the 90% full visual mask is
+#      inactive.
+# All model, loss, dropout, and temporal span-mask settings are inherited from
+# the previous successful MANO-only overfit configuration.
+
+_base_experiment: 0829_mano_only_overfit_8win_normalinit_dropout01_regdiff_span75
+
+data:
+  train_sources:
+    - name: text120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62/train
+      max_frames: 120
+      force_no_text: false
+      text_stripped_prob: 0.5
+      visual_condition: &hot3d_overfit_yolo_condition
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62_sidecars/yolo
+            probability: 1.0
+            required: true
+
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand/tmp/hot3d_c0_overfit_seq0_7_38_62/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition: *hot3d_overfit_yolo_condition
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false

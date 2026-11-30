@@ -1,0 +1,35 @@
+# Text-generation-oriented diffusion masking with reconstruction-preserving
+# regression and text-conditioned validation.
+#
+# For source samples that originally contain text:
+#   - mask_img_prob=0.9 drops f_imgseq + CLIFF camera (+ kp2d);
+#   - mask_f_imgseq_prob=0.9 independently drops f_imgseq, giving an effective
+#     99% f_imgseq dropout when text itself is retained;
+#   - text dropout is 10%, and visual masking still uses the pre-dropout source
+#     text identity so CFG-unconditional training does not regain future images.
+#
+# Regression keeps image conditions through inherited regression_no_img_mask.
+
+_base_experiment: cam0_rel_c0_vel_mix_120_6_hamer_gtaug50_yolo50_pred_cam_direct
+
+data:
+  val_sources:
+    - name: val_text120_ego_hot3d_hamer_v4_test
+      data_dir: /inspire/qb-ilm2/project/robot-dna/public/qiuyang/gen_hand/mano_hand_transl_v5_hamer_v4/hot3d/test
+      max_frames: 120
+      force_no_text: false
+
+model:
+  model_cfg:
+    condition_mask:
+      visual_mask_uses_source_text: true
+      mask_img_prob: 0.9
+      mask_f_imgseq_prob:
+        regression: 0.0
+        diffusion: 0.9
+      mask_text_prob:
+        regression: 0.0
+        diffusion: 0.1
+  pipeline:
+    args:
+      cfg_strict_text_uncond: true

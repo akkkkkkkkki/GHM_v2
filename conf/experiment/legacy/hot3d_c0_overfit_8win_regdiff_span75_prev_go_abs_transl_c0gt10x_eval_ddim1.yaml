@@ -1,0 +1,9 @@
+_base_experiment: hot3d_c0_overfit_8win_regdiff_span75_prev_go_abs_transl_c0gt10x_1gpu_b8
+
+model:
+  pipeline:
+    model_cfg:
+      diffusion:
+        sampler: ddim
+        test_timestep_respacing: "1"
+        ddim_eta: 0.0

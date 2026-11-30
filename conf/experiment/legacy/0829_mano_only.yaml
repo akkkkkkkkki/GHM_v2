@@ -1,0 +1,31 @@
+# 2026-08-29 11-source MANO-only formal experiment.
+#
+# The referenced experiment is the exact configuration used by
+# hot3d_filled_yolo_fixed_imgspan_prev_go_abs_transl_egodex_show3d_
+# regonly_span75_c0gt10x_8gpu_b8_20260828_120002.  Despite its historical
+# "regonly" name, it trained both regression and diffusion. Keep the modes
+# explicit here so this repeat cannot be mistaken for regression-only. Restore
+# all three model dropout controls from 0 to the ordinary-run value 0.1.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_go_abs_transl_egodex_show3d_regonly_span75_c0gt10x_8gpu_b8
+
+model:
+  pipeline:
+    dropout: 0.1
+    model_cfg:
+      denoiser:
+        dropout: 0.1
+    args_denoiser:
+      dropout: 0.1
+
+  model_cfg:
+    train_modes:
+      - regression
+      - diffusion
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          max_drop_nframes: 60
+        diffusion:
+          drop_prob: 0.75
+          max_drop_nframes: 60

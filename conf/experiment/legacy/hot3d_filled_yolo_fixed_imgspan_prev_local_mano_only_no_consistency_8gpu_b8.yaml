@@ -1,0 +1,12 @@
+# Controlled ablation of the previous-root local motion representation.
+# Everything is inherited from the consistency-enabled MANO-only experiment;
+# only the two direct-vs-rollout consistency losses are disabled.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_mano_only_8gpu_b8
+
+model:
+  pipeline:
+    args:
+      weights:
+        go_c0_to_ci_consistency: 0.0
+        transl_c0_to_ci_consistency: 0.0

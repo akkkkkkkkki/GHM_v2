@@ -1,0 +1,32 @@
+# Camera-condition robustness fine-tune initialized from MLP8 step 240k.
+# The checkpoint path is supplied by train_sh/0917_mlp8_camera_noise_finetune.sh.
+_base_experiment: 0912_xperience_holoassist_mlp8
+
+model:
+  model_cfg:
+    camera_condition_noise_augmentation:
+      enabled: true
+      # 40% exact clean; 60% continuously sampled between the measured mild
+      # and strong sweep endpoints. One severity controls both modalities.
+      probability: 0.60
+      severity_distribution: log_uniform
+      rotation_6d_std_range: [0.01, 0.06]
+      translation_std_m_range: [0.005, 0.05]
+
+optimizer:
+  lr: 0.00001
+
+scheduler:
+  scheduler:
+    T_max: 30000
+    eta_min: 0.000001
+
+train:
+  max_steps: 30000
+
+val:
+  check_val_every_n_epoch: 1
+
+logging:
+  checkpoint_every_n_epochs: 1
+  recovery_checkpoint_every_n_train_steps: 5000

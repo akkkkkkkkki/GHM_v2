@@ -1,0 +1,27 @@
+# Keep the no-XP run's data mix (including SHOW3D), balanced losses and step LR.
+_base_experiment: 0903_add_hot3d_raw_refit_sliding10_env_scene
+
+data:
+  sliding_scene:
+    enabled: true
+    max_open_files: 2
+    roots:
+      hoi4d: ${oc.env:HOI4D_FRAME_SCENE_ROOT,/inspire/hdd/global_user/ky26130/hoi4d_native_depth_frames_v1}
+      da3: ${oc.env:DA3_FRAME_SCENE_ROOT,/inspire/hdd/global_user/ky26130/sliding10_da3_frames_v1}
+    sources:
+      text120_ego_hoi4d: {backend: hoi4d, family: hoi4d}
+      recon120_ego_hoi4d: {backend: hoi4d, family: hoi4d}
+      text120_ego_hot3d_hamer_v4: {backend: da3, family: hot3d}
+      recon120_ego_hot3d_hamer_v4: {backend: da3, family: hot3d}
+      text120_ego_oakink2clip: {backend: da3, family: oakink2clip}
+      recon120_ego_oakink2clip: {backend: da3, family: oakink2clip}
+      recon120_ego_oakink2clip_validall: {backend: da3, family: oakink2clip}
+      text120_ego_taco: {backend: da3, family: taco}
+      recon120_ego_taco: {backend: da3, family: taco}
+      text120_ego_arctic: {backend: da3, family: arctic}
+      recon120_ego_arctic: {backend: da3, family: arctic}
+      text120_ego_egodex: {backend: da3, family: egodex}
+      recon120_ego_egodex: {backend: da3, family: egodex}
+      text120_ego_show3d: {backend: da3, family: show3d}
+      recon120_ego_show3d: {backend: da3, family: show3d}
+      recon120_ego_hot3d_aria_v3_raw_train: {backend: existing_static}

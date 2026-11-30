@@ -1,0 +1,15 @@
+# Regression-only version of mix50_direct_mano0.
+#
+# Data, 50:50 GT-Aug/YOLO visual sampling, direct pred_cam settings, condition
+# masking, and generation-only MANO0 gating are inherited unchanged.
+
+_base_experiment: mix50_direct_mano0
+
+model:
+  model_cfg:
+    train_modes:
+      - regression
+    val_loss_tasks:
+      regression: reconstruction
+    reconstruction_inference_mode: regression
+

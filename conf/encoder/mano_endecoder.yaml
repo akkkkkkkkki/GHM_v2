@@ -1,0 +1,10 @@
+# MANO Encoder-Decoder Configuration
+
+_target_: model.mano_endecoder.MANOEnDecoder
+stats_name: "global"
+stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_hdf5_train.json
+stats_key: global
+encode_type: "mano_dual"
+clip_std: false
+num_hand_joints: 15
+mano_assets_root: assets/mano_v1_2

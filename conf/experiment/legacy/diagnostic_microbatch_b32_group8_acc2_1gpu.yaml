@@ -1,0 +1,8 @@
+# Causal diagnostic: retain the B32 forward/batching recipe, but reduce every
+# masked mean as four B8 group means before averaging them.
+_base_experiment: diagnostic_microbatch_b32_acc2_1gpu
+
+model:
+  pipeline:
+    args:
+      masked_loss_group_size: 8

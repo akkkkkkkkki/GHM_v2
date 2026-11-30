@@ -1,0 +1,30 @@
+# Formal 8-GPU training with the model/optimization choices that passed the
+# deterministic eight-window memorization check.  The full 15-source formal
+# data mix and its visual-sidecar sampling are inherited unchanged.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_go_abs_transl_egodex_show3d_8gpu_b8
+
+model:
+  pipeline:
+    dropout: 0.0
+    model_cfg:
+      denoiser:
+        dropout: 0.0
+    args_denoiser:
+      dropout: 0.0
+    args:
+      weights:
+        transl_c0: 10000.0
+        global_orient_c0_rollout_chordal: 1000.0
+
+  model_cfg:
+    train_modes:
+      - regression
+    condition_mask:
+      kp2d_joint_mask_prob: 0.0
+      kp2d_noise_scale: 0.0
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.0
+        diffusion:
+          drop_prob: 0.0

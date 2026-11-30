@@ -1,0 +1,59 @@
+# HOT3D-only C0 reconstruction fine-tune. Keep the existing two prediction
+# branches and 6D+3D camera embedders, but replace adjacent camera velocity
+# values with each frame's accumulated Ci-to-window-C0 relative pose.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_go_abs_transl_egodex_show3d_8gpu_b8
+
+model:
+  model_cfg:
+    camera_condition_mode: relative_c0_pose
+    train_modes:
+      - regression
+
+train:
+  batch_size: 8
+  num_epochs: 50
+  num_workers: 4
+  accumulate_grad_batches: 1
+
+runtime:
+  devices: 1
+
+logging:
+  checkpoint_every_n_epochs: 5
+  log_every_n_steps: 10
+
+data:
+  train_sources:
+    - &hot3d_reconstruction
+      name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+            probability: 0.5
+            required: true
+          - name: gt_aug
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_gtaug_h5_hot3d_left_refit
+            probability: 0.5
+            required: true
+      sliding_window:
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+
+  val_sources:
+    - name: val_recon120_ego_hot3d_hamer_v4_test
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/test
+      max_frames: 120
+      force_no_text: true
+
+  train_dataset_weights: null

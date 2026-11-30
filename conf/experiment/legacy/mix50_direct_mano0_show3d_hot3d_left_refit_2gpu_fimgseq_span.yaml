@@ -1,0 +1,11 @@
+# Two-GPU reconstruction infill variant. Keep the conservative per-GPU batch
+# of the eight-GPU run; the resulting global batch is 16.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_8gpu_halfbatch_fimgseq_span
+
+train:
+  batch_size: 8
+  num_workers: 4
+
+runtime:
+  devices: 2

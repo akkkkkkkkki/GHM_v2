@@ -1,0 +1,9 @@
+_base_experiment: 0829_mano_only_overfit_8win_normalinit_dropout01_regdiff_span75
+
+model:
+  pipeline:
+    model_cfg:
+      diffusion:
+        sampler: ddim
+        test_timestep_respacing: "2"
+        ddim_eta: 0.0

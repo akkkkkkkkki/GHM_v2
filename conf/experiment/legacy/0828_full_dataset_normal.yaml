@@ -1,0 +1,17 @@
+# Full 15-source formal experiment with joint regression+diffusion training.
+# Inherit the 0828 full-dataset setup (including restored model dropout 0.1)
+# and change only the regression branch input from an all-zero latent to
+# normalized Gaussian noise. Both training branches use span masking at 0.75;
+# the regression image-feature gap may span up to 60 contiguous frames.
+
+_base_experiment: 0828_full_dataset
+
+model:
+  pipeline:
+    args:
+      regression_input_type: normal
+  model_cfg:
+    condition_mask:
+      f_imgseq_span_mask:
+        regression:
+          max_drop_nframes: 60

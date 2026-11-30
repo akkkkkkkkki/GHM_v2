@@ -1,0 +1,22 @@
+# MANO-only normal-input ablation with less aggressive text-conditioned image
+# masking. Set the joint image-condition mask probability to 0.4 and disable
+# the additional diffusion-only f_imgseq mask, making the final f_imgseq drop
+# probability exactly 0.4 for eligible text samples. Use 2 GPUs with a per-GPU
+# training batch size of 16 (effective global batch 32).
+
+_base_experiment: 0829_mano_only_normal
+
+train:
+  batch_size: 16
+  accumulate_grad_batches: 1
+  num_workers: 4
+
+runtime:
+  devices: 2
+
+model:
+  model_cfg:
+    condition_mask:
+      mask_img_prob: 0.4
+      mask_f_imgseq_prob:
+        diffusion: 0.0

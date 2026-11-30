@@ -1,0 +1,10 @@
+# Scratch retrain of the 0906 frame-scene experiment config.
+# Reconstruction-source training samples and reconstruction inference receive
+# neither wrist trajectories nor GT MANO0. Text/generation samples, including
+# generation_wrist, retain the inherited behavior.
+_base_experiment: 0906_xperience_no_show3d_sliding10_frame_scene
+
+model:
+  model_cfg:
+    disable_wrist_in_reconstruction: true
+    disable_mano0_in_reconstruction: true

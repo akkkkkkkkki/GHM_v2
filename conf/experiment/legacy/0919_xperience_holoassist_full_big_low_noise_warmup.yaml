@@ -1,0 +1,14 @@
+# One-variable follow-up to the latest scratch full-method recipe. During the
+# first 10k optimizer steps, diffusion mode samples only the low-noise prefix
+# t=[0, 199]. At step 10k it switches directly back to the inherited sampler,
+# which is the current uniform t=[0, 999] schedule. Regression is unchanged.
+_base_experiment: 0918_xperience_holoassist_full_big_lowt_joint_cfg
+
+model:
+  pipeline:
+    model_cfg:
+      diffusion:
+        training_noise_curriculum:
+          enabled: true
+          warmup_steps: 10000
+          max_timestep: 199

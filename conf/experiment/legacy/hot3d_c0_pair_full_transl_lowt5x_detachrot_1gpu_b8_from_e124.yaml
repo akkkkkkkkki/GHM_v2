@@ -1,0 +1,15 @@
+# Paired full-distribution candidate resumed from the same epoch-124 checkpoint.
+# Keep the baseline transl_c0 loss unchanged. Add +4000 only to low-noise
+# diffusion x0 estimates, and stop that extra branch from steering the rollout
+# orientation used by previous-local translation deltas.
+
+_base_experiment: hot3d_c0_pair_full_baseline_1gpu_b8_from_e124
+
+model:
+  pipeline:
+    args:
+      transl_c0_diffusion_low_noise:
+        enabled: true
+        max_t_ratio: 0.3
+        extra_weight: 4000.0
+        detach_rollout_orientation: true

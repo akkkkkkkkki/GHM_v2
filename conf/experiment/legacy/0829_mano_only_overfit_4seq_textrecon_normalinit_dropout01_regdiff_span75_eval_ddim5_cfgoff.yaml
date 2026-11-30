@@ -1,0 +1,6 @@
+_base_experiment: 0829_mano_only_overfit_4seq_textrecon_normalinit_dropout01_regdiff_span75_eval_ddim5
+
+model:
+  pipeline:
+    args:
+      use_cfg_sampler_for_gen: false

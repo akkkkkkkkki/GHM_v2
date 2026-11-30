@@ -1,0 +1,8 @@
+name: oakink2clip_validall
+train_split: train
+val_split: val
+train_max_frames: 120
+val_max_frames: 150
+text_stripped_prob: null
+force_no_text: false
+weight: 1.0

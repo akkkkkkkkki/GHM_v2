@@ -1,0 +1,20 @@
+# Structured joint-CFG counterpart of the scratch Full-big + low-t base.
+# All text/generation sources continue to train both regression and diffusion;
+# the CFG states below affect only their diffusion conditioning masks.
+_base_experiment: 0918_xperience_holoassist_full_big_lowt_transl
+
+model:
+  model_cfg:
+    generation_sources_diffusion_only: false
+    condition_mask:
+      generation_cfg_states:
+        enabled: true
+        text_scene: 0.55
+        text_wrist_scene: 0.30
+        scene_only: 0.15
+  pipeline:
+    args:
+      cfg_strict_text_uncond: true
+      cfg_consistent_uncond_features: true
+      # Jointly guide text and wrist. Scene and initial MANO remain shared.
+      cfg_preserve_in_uncond: []

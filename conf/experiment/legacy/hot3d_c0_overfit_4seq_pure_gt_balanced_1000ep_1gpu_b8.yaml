@@ -1,0 +1,7 @@
+# Official 1000-epoch scratch run selected after the A-G GO factorial study.
+# This is intentionally a separate experiment name from the 100-epoch
+# diagnostic run. Its fully resolved training configuration is identical to
+# pure_gt_balanced: no GO pseudo-teacher, adjacent-GT weight 1000, rollout-GT
+# weight 10, regression+diffusion training, seed supplied by the launcher.
+
+_base_experiment: hot3d_c0_overfit_4seq_pure_gt_balanced_1gpu_b8

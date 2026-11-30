@@ -1,0 +1,42 @@
+# 2026-08-28 formal full-dataset run (experiment name: 0828_full_dataset).
+#
+# This keeps the complete 15-source data mix from the absolute-C0 base,
+# including both text/reconstruction EgoDex and SHOW3D.  The model/training
+# overrides are the setting validated by the four-sequence overfit run:
+# joint regression + diffusion, model dropout restored to 0.1, regression
+# image-span masking at 0.75 with a
+# maximum contiguous span of 60 frames, diffusion image-span masking at 0.75,
+# and the 10x absolute-C0 translation loss.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_go_abs_transl_egodex_show3d_8gpu_b8
+
+model:
+  pipeline:
+    dropout: 0.1
+    model_cfg:
+      denoiser:
+        dropout: 0.1
+    args_denoiser:
+      dropout: 0.1
+    args:
+      weights:
+        transl_c0: 10000.0
+        global_orient_c0_rollout_chordal: 1000.0
+
+  model_cfg:
+    train_modes:
+      - regression
+      - diffusion
+    condition_mask:
+      kp2d_joint_mask_prob: 0.0
+      kp2d_noise_scale: 0.0
+      f_imgseq_span_mask:
+        regression:
+          drop_prob: 0.75
+          max_drop_nframes: 60
+        diffusion:
+          drop_prob: 0.75
+          max_drop_nframes: 60
+
+# Intentionally no data override: inherit all 15 train sources from the base,
+# including text/reconstruction EgoDex and SHOW3D.

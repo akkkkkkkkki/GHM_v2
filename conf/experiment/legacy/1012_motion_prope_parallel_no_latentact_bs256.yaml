@@ -1,0 +1,27 @@
+# minWM-style parallel PRoPE attention; full-head temporal RoPE stays in the main path.
+# HoloAssist reuses the existing view excluding 274 LatentAct tasks/test actions.
+# No extra RGB encoder or full-image PRoPE branch. Original cam MLP retained.
+_base_experiment: 0917_xperience_holoassist_full_big_no_latentact
+
+model:
+  model_cfg:
+    camera_condition_mode: relative_c0_pose
+  pipeline:
+    model_cfg:
+      denoiser:
+        # false disables camera attention; "parallel" adds the minWM path.
+        # Legacy boolean true still selects the older split-head version.
+        motion_camera_prope: ${oc.decode:${oc.env:MOTION_CAMERA_PROPE,parallel}}
+
+train:
+  batch_size: 32
+  accumulate_grad_batches: 1
+
+runtime:
+  devices: 8
+
+logging:
+  recovery_checkpoint_interval_minutes: 0
+  recovery_checkpoint_every_n_train_steps: 50000
+  recovery_checkpoint_save_top_k: -1
+

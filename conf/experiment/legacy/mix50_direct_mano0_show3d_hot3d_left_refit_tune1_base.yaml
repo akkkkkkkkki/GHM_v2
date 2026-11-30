@@ -1,0 +1,35 @@
+# Stage-1 optimizer-search baseline.
+#
+# Keep the reference experiment's effective batch at 64 while allowing four
+# independent two-GPU trials to share one eight-GPU node:
+#   2 devices * 8 samples/device * 4 accumulation steps = 64 samples/update.
+# Data, model structure, condition masking, loss weights, optimizer defaults,
+# and the reference run's 500-epoch cosine schedule are kept unchanged.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_8gpu_halfbatch
+
+train:
+  batch_size: 8
+  num_epochs: 30
+  num_workers: 4
+  accumulate_grad_batches: 4
+
+val:
+  check_val_every_n_epoch: 5
+
+logging:
+  checkpoint_every_n_epochs: 5
+
+runtime:
+  devices: 2
+
+# Pin values that have drifted in the repository defaults since the reference
+# run was created. The launcher also passes --no-load-llm defensively.
+model:
+  model_cfg:
+    text_encoder:
+      load_llm: false
+
+scheduler:
+  scheduler:
+    T_max: 500

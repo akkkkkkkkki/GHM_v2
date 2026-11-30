@@ -1,0 +1,7 @@
+# T4: geometry-only T5 content; preserve all masks and regression+diffusion.
+_base_experiment: 1106_rebuttal_full_big_frozen
+model:
+  model_cfg:
+    semantic_text_ablation:
+      enabled: true
+      cache_root: ${oc.env:REBUTTAL_T4_CACHE,${paths.output_dir}/prepared/t4_geometry_text}

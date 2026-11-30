@@ -1,0 +1,12 @@
+# Flip-only ablation against the final 0910 training recipe.
+# Dataset cardinality and optimizer-step schedule are unchanged. Only
+# reconstruction samples whose valid MANO betas are numerically zero are
+# eligible; each eligible sample is replaced online by its mirror with p=0.5.
+_base_experiment: 0910_xperience_holoassist_no_show3d_sliding10_frame_scene_no_recon_wrist_mano0
+
+data:
+  horizontal_flip_augmentation:
+    enabled: true
+    probability: 0.5
+    scope: reconstruction
+    eligible_beta_max_abs: 1.0e-6

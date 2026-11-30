@@ -1,0 +1,27 @@
+# Keep the complete 0903 recipe; add XP with fewer windows per sequence/epoch.
+# 0.03 is a window retention rate, NOT a 3% mixture probability. Each original
+# sequence retains at least one window. Current lengths imply about 18.7% XP.
+_base_experiment: 0906_generation_0903_control
+
+data:
+  train_epoch_sample_rate_by_source:
+    text120_ego_xperience: 0.03
+  _append_train_sources:
+    - name: text120_ego_xperience
+      data_dir: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/main/train
+      max_frames: 120
+      min_frames: 60
+      sequence_length_manifest: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/manifests/xperience_actions.jsonl
+      force_no_text: false
+      text_stripped_prob: 0.5
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/sidecars/yolo
+            probability: 1.0
+            required: true
+      external_scene_root: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/sidecars/native_depth
+      external_scene_required: true
+

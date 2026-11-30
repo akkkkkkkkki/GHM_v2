@@ -1,0 +1,15 @@
+# Two-GPU, global-batch-64 scene-safe variant derived from the unchanged
+# half-batch experiment. Only a window beginning at source frame 0 may consume
+# the source sequence's frame-0 RGB/xyzmap scene.
+
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_8gpu_halfbatch
+
+data:
+  mask_scene_for_nonzero_window_start: true
+
+train:
+  batch_size: 32
+  num_workers: 15
+
+runtime:
+  devices: 2

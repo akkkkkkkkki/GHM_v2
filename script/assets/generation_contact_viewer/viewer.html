@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang='en'>
+<head>
+  <meta charset='utf-8'>
+  <meta name='viewport' content='width=device-width, initial-scale=1'>
+  <title>Generation C0 Contact Viewer</title>
+  <link rel='stylesheet' href='viewer.css'>
+  <script type='importmap'>
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body class='viewer-page'>
+  <div id='viewport'></div>
+  <header id='text-panel'>
+    <div class='eyebrow'><span id='scene-name'>loading…</span> · fixed raw C0</div>
+    <div id='primary-text' class='primary-text'>Loading text condition…</div>
+    <details id='text-details'>
+      <summary>Text details</summary>
+      <div><b>Prediction text:</b> <span id='prediction-text'></span></div>
+      <div><b>Sample caption:</b> <span id='sample-caption'></span></div>
+    </details>
+  </header>
+  <aside id='controls'>
+    <a href='index.html' class='back'>← all sequences</a>
+    <div class='control frame-control'>
+      <button id='prev-frame' title='Previous frame'>◀</button>
+      <button id='play' title='Play or pause'>Play</button>
+      <button id='next-frame' title='Next frame'>▶</button>
+      <span id='frame-label'>0 / 0</span>
+    </div>
+    <input id='frame' type='range' min='0' max='0' value='0' step='1'>
+    <div id='contact-stats' class='stats'>Contact statistics loading…</div>
+    <label><input id='show-left' type='checkbox' checked> Left prediction</label>
+    <label><input id='show-right' type='checkbox' checked> Right prediction</label>
+    <label><input id='show-gt' type='checkbox' checked> GT wireframe</label>
+    <label><input id='show-trajectory' type='checkbox' checked> Wrist trajectory</label>
+    <label><input id='show-heatmap' type='checkbox' checked> Contact heatmap</label>
+    <label><input id='show-contact-points' type='checkbox' checked> Contact vertices</label>
+    <label><input id='object-drag' type='checkbox' checked> Object-style drag direction</label>
+    <div class='control slider-row'>
+      <label for='threshold'>Contact threshold</label>
+      <output id='threshold-label'>8 mm</output>
+    </div>
+    <input id='threshold' type='range' min='1' max='30' value='8' step='0.5'>
+    <div class='control slider-row'>
+      <label for='point-size'>Point size</label><output id='point-size-label'>2.0</output>
+    </div>
+    <input id='point-size' type='range' min='0.5' max='8' value='2' step='0.25'>
+    <div class='control slider-row'>
+      <label for='point-opacity'>Point opacity</label><output id='point-opacity-label'>55%</output>
+    </div>
+    <input id='point-opacity' type='range' min='0' max='1' value='0.55' step='0.05'>
+    <div class='preset-grid'>
+      <button id='camera-view'>Camera</button>
+      <button id='orbit-view'>Orbit</button>
+      <button id='left-view'>Left</button>
+      <button id='right-view'>Right</button>
+      <button id='top-view'>Top</button>
+      <button id='bottom-view'>Bottom</button>
+      <button id='back-view'>Back</button>
+      <button id='front-left-view'>Front-L</button>
+      <button id='front-right-view'>Front-R</button>
+      <button id='rear-left-view'>Rear-L</button>
+      <button id='rear-right-view'>Rear-R</button>
+    </div>
+    <div class='legend'>
+      <span><i class='contact'></i>contact</span>
+      <span><i class='near'></i>near</span>
+      <span><i class='far'></i>far</span>
+      <span><i class='gt'></i>GT</span>
+    </div>
+    <p class='hint'>Drag: orbit · wheel: zoom · right-drag: pan · ←/→: frame · space: play</p>
+  </aside>
+  <div id='loading'>Loading scene…</div>
+  <div id='error' hidden></div>
+  <script type='module' src='viewer.js'></script>
+</body>
+</html>

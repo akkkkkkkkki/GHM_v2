@@ -1,0 +1,18 @@
+# Data-control counterpart of the 0910 scratch-retrain recipe: use neither
+# Xperience nor HoloAssist, and keep SHOW3D excluded. All model, loss, LR,
+# delta-GO, frame-scene and reconstruction-input settings match that recipe.
+_base_experiment: 0906_no_xp_sliding10_frame_scene
+
+train:
+  # Eight GPUs x 16 samples/GPU x accumulation 1 = global batch 128.
+  batch_size: 16
+
+data:
+  _remove_train_sources:
+    - text120_ego_show3d
+    - recon120_ego_show3d
+
+model:
+  model_cfg:
+    disable_wrist_in_reconstruction: true
+    disable_mano0_in_reconstruction: true

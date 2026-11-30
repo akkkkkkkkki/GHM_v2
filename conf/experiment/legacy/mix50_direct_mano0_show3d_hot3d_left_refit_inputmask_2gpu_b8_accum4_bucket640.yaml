@@ -1,0 +1,9 @@
+# Strict microbatch A/B against inputmask_2gpu_b32:
+# 2 GPUs x 8 samples/GPU x 4 accumulated batches = effective batch 64.
+# The launcher fixes bucket_size=640 to match the b32 run's automatic bucket.
+_base_experiment: mix50_direct_mano0_show3d_hot3d_left_refit_inputmask_2gpu_b32
+
+train:
+  batch_size: 8
+  accumulate_grad_batches: 4
+

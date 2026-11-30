@@ -1,0 +1,22 @@
+paths:
+  output_dir: /inspire/hdd/global_user/ky26130/outputs
+  checkpoint_dir: null
+
+model:
+  model_cfg:
+    text_encoder:
+      local_pretrained_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint/models--t5-3b/snapshots/bed96aab9ee46012a5046386105ee5fd0ac572f0
+      cache_dir: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint
+      local_files_only: true
+  pipeline:
+    endecoder:
+      encode_type: local_velocity # 这个type是新加的，必须指定是用relative还是velocity
+      stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/mano_latent_stats_hdf5_train.json
+    scene_encoder:
+      local_repo_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint/dinov2
+      local_checkpoint_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/checkpoint/dinov2_vitl14_pretrain.pth
+    model_cfg:
+      denoiser:
+        pred_cam_stats_path: /inspire/hdd/global_user/ky26130/gen_hand_v2/assets/norm_stats/pred_cam_stats.json
+      # torch_hub_dir: /inspire/hdd/project/robot-dna/yanglixin-p-yanglixin/qiuyang/gen_hand/checkpoint
+      # local_files_only: true ？？？我什么时候删的这个???

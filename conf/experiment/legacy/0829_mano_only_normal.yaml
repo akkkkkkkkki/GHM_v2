@@ -1,0 +1,10 @@
+# Formal 11-source MANO-only experiment with normalized Gaussian regression
+# initialization. Inherit the validated 0829 MANO-only setup and change only
+# the regression branch input from zero to normal noise.
+
+_base_experiment: 0829_mano_only
+
+model:
+  pipeline:
+    args:
+      regression_input_type: normal

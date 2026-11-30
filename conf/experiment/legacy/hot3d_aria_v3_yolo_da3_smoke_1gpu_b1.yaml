@@ -1,0 +1,53 @@
+# One-batch end-to-end train smoke for the reconstructed HOT3D Aria v3 data.
+# Cached YOLO/HaMeR and cached DA3 scene sidecars must both pass through the
+# normal dataloader, scene encoder, regression network, loss, and backward.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_go_abs_transl_egodex_show3d_8gpu_b8
+
+train:
+  batch_size: 1
+  accumulate_grad_batches: 1
+  num_workers: 0
+  num_epochs: 1
+
+runtime:
+  devices: 1
+  precision: "bf16-mixed"
+
+logging:
+  log_every_n_steps: 1
+  gradient_norm:
+    enabled: false
+
+model:
+  model_cfg:
+    train_modes: [regression]
+    test_mode: reconstruction
+    reconstruction_inference_mode: regression
+    loss_monitor:
+      enabled: false
+    online_hamer:
+      enabled: false
+    online_da3:
+      enabled: false
+
+data:
+  mask_scene_for_nonzero_window_start: false
+  # Clear the parent experiment's stochastic legacy YOLO/GT-aug selector so
+  # this source uses the explicit robot-body external_imgseq_root below.
+  train_visual_condition: null
+  val_visual_condition: null
+  train_sources:
+    - name: recon120_ego_hot3d_aria_v3
+      data_dir: /inspire/qb-ilm2/project/robot-body/public/qiuyang/hot3d_raw/main/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      external_imgseq_root: /inspire/qb-ilm2/project/robot-body/public/qiuyang/hot3d_raw/sidecars/yolo/hot3d/train
+      external_imgseq_mode: override
+      external_imgseq_required: true
+      external_scene_root: /inspire/qb-ilm2/project/robot-body/public/qiuyang/hot3d_raw/sidecars/da3/hot3d/train
+      external_scene_required: true
+
+  val_sources: []
+  train_dataset_weights: null

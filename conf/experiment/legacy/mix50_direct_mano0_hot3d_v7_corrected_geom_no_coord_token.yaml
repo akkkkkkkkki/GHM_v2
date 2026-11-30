@@ -1,0 +1,14 @@
+# Coord-token ablation of the HOT3D v7 corrected-geometry experiment.
+#
+# This disables only the explicit coordinate tokens appended to the text
+# context. Dataset routing, text-option sampling (including the existing 50%
+# with/without-coordinate captions), losses, and all HOT3D v7 supervision stay
+# identical to the base experiment.
+
+_base_experiment: mix50_direct_mano0_hot3d_v7_corrected_geom
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        coord_token_mode: none

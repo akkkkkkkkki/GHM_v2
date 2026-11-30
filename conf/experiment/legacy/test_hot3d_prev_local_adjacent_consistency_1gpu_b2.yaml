@@ -1,0 +1,54 @@
+# Single-GPU train-fit check for prev-local adjacent-pair consistency.
+# Both train and validation read the HOT3D train split with a deterministic
+# YOLO visual condition so val loss directly measures train-split fitting.
+
+_base_experiment: hot3d_filled_yolo_fixed_imgspan_prev_local_mano_only_2gpu_b32
+
+train:
+  batch_size: 2
+  accumulate_grad_batches: 1
+  num_workers: 2
+  num_epochs: 200
+
+val:
+  batch_size: 1
+  check_val_every_n_epoch: 1
+
+logging:
+  log_every_n_steps: 10
+  checkpoint_every_n_epochs: 5
+
+runtime:
+  devices: 1
+  precision: "16-mixed"
+
+data:
+  mask_scene_for_nonzero_window_start: false
+  train_sources:
+    - name: recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition: &test_hot3d_yolo_visual_condition
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/hamer_yolo_h5_hot3d_gt_bipartite_reassigned_v2
+            probability: 1.0
+            required: true
+      sliding_window: &test_hot3d_sliding_window
+        enabled: true
+        window_size: 120
+        stride: 30
+        include_short: false
+
+  val_sources:
+    - name: val_train_recon120_ego_hot3d_hamer_v4
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6_hot3d_left_refit_camera_from_world_invisible_filled/hot3d/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition: *test_hot3d_yolo_visual_condition
+      sliding_window: *test_hot3d_sliding_window

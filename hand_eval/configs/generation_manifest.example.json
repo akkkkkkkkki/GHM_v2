@@ -1,0 +1,41 @@
+{
+  "kind": "geometric_generation_metrics_manifest_v1",
+  "entries": [
+    {
+      "method": "genhand",
+      "condition_id": "seq_12",
+      "rollout_id": "seed_0",
+      "adapter": "genhand_pt",
+      "prediction_path": "/absolute/path/seed_0/seq_12/predict_output.pt",
+      "fps": 30.0,
+      "gt_h5": "/absolute/path/arctic/test/seq_12.h5",
+      "gt_fps": 30.0,
+      "gt_start_frame": 0
+    },
+    {
+      "method": "latentact",
+      "condition_id": "seq_12",
+      "rollout_id": "seed_0",
+      "adapter": "latentact_npy",
+      "prediction_path": "/absolute/path/seed_0/seq_12/predicted_motion.npy",
+      "fps": 5.0,
+      "gt_h5": "/absolute/path/arctic/test/seq_12.h5",
+      "gt_fps": 30.0,
+      "gt_start_frame": 0,
+      "options": {
+        "metadata_path": "/absolute/path/seed_0/seq_12/metadata.json"
+      }
+    },
+    {
+      "method": "mdm",
+      "condition_id": "seq_12",
+      "rollout_id": "seed_0",
+      "adapter": "mdm_pt",
+      "prediction_path": "/absolute/path/seed_0/seq_12/mano_prediction_and_gt.pt",
+      "fps": 30.0,
+      "gt_h5": "/absolute/path/arctic/test/seq_12.h5",
+      "gt_fps": 30.0,
+      "gt_start_frame": 0
+    }
+  ]
+}

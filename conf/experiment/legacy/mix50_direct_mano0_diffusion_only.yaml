@@ -1,0 +1,16 @@
+# Diffusion-only version of mix50_direct_mano0.
+#
+# Data, 50:50 GT-Aug/YOLO visual sampling, direct pred_cam settings, condition
+# masking, and generation-only MANO0 gating are inherited unchanged.
+# Reconstruction inference can be switched to DDIM by an evaluation override.
+
+_base_experiment: mix50_direct_mano0
+
+model:
+  model_cfg:
+    train_modes:
+      - diffusion
+    val_loss_tasks:
+      diffusion: reconstruction
+    reconstruction_inference_mode: regression
+

@@ -1,0 +1,7 @@
+# AdamW Optimizer Configuration
+
+_target_: torch.optim.AdamW
+_partial_: true
+lr: 1e-4
+weight_decay: 0.01
+betas: [0.9, 0.999]
