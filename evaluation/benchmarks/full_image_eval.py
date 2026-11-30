@@ -17,6 +17,12 @@ from typing import Any
 import torch
 from omegaconf import OmegaConf
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from model.full_image_condition import encode_full_image_paths
 from model.full_image_feature_prefetch import (
     SidecarFullImageEncoder,

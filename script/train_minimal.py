@@ -1,6 +1,12 @@
 """Mainline training entrypoint delegating to the refactored ``training`` package."""
 from __future__ import annotations
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[1])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from training import callbacks as _callbacks
 from training import config_loader as _config_loader
 from training import data_builder as _data_builder

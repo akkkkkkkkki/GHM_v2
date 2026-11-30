@@ -10,6 +10,12 @@ from typing import Any
 import numpy as np
 import torch
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from model.mano_endecoder import MANOEnDecoder
 from script.eval_metrics.c0_rollout_metrics import batch_extrinsics, camera_points_to_c0
 from script.eval_metrics.cam_metrics import canonicalize_mano21_joints

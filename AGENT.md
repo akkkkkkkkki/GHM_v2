@@ -1,3 +1,8 @@
+仓库隔离与执行约定（v2 强制规则）：
+- 当前仓库为重构主线版 `/inspire/hdd/global_user/ky26130/gen_hand_v2`；旧目录 `/inspire/hdd/global_user/ky26130/gen_hand` 仅作历史冻结对照，严禁在操作 v2 时混用或修改旧目录代码。
+- `genmo` 环境中已移除全局 `pip install -e` 绑定（严禁对 v1 或 v2 重新执行 `pip install -e`，防止跨目录静默串仓）。
+- 运行任何 Python 命令前必须先 `cd /inspire/hdd/global_user/ky26130/gen_hand_v2`（或显式传入 `PYTHONPATH=/inspire/hdd/global_user/ky26130/gen_hand_v2`）；`model`、`dataset`、`training` 入口内置了防串仓检查，混入 v1 路径会立即抛错拦截。
+
 不确定就问，别猜。 
 没要求的不写。 
 只改被要求的部分。

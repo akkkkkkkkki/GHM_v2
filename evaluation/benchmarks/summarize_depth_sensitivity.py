@@ -6,6 +6,12 @@ import csv
 import hashlib
 from pathlib import Path
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from script.eval_metrics import eval_hot3d_fixed_gap_ablation as core
 from script.eval_metrics.eval_depth_sensitivity import VARIANTS
 from script.eval_metrics.run_consistency_infill_common70 import checkpoint_step

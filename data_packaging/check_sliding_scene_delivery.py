@@ -17,6 +17,12 @@ from omegaconf import OmegaConf
 import torch
 from torch.utils.data import DataLoader, Subset
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[1])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from dataset.batching import collate_padded_sequences
 from script.config_utils import maybe_merge_experiment_config, maybe_merge_local_config
 from script.train_minimal import build_hand_dataset, resolve_train_sources

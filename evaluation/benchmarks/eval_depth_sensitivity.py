@@ -14,6 +14,12 @@ import os
 from pathlib import Path
 import time
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from script.eval_metrics import eval_hot3d_fixed_gap_ablation as core
 
 VARIANTS = ('normal', 'noise_01', 'noise_05', 'shift_10pct', 'constant_depth', 'zero_xyz')

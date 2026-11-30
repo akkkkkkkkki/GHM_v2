@@ -8,6 +8,12 @@ from pathlib import Path
 import torch
 from pytorch_lightning.callbacks import Callback
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from model.diffusion_utils.respace import SpacedDiffusion
 from model.hand_pipeline import _get_valid_hand_mask, _get_mano_sample_mask
 from script.eval_metrics.cam_metrics import canonicalize_mano21_joints

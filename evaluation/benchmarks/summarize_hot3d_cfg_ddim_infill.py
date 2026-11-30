@@ -8,6 +8,12 @@ import math
 from pathlib import Path
 from typing import Any
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from script.eval_metrics.filter_allhands_seq306_gap import filter_ours
 
 

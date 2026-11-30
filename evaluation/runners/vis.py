@@ -8,6 +8,12 @@ from lib.utils.config import CN
 from lib.utils.transform import persp_project
 from lib.viztools.opendr_renderer import OpenDRRenderer
 from lib.viztools.misc import ColorsMap as CMap
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from dataset.hoi4d import HOI4D
 from dataset.oakink2clip import OAKINK2CLIP
 

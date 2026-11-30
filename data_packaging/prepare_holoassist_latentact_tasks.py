@@ -12,6 +12,12 @@ from pathlib import Path
 import pickle
 import shutil
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[1])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from script.prepare_holoassist_no_latentact_test import (
     DEFAULT_ANNOTATION, DEFAULT_CONTACT_ROOT, DEFAULT_SETTINGS, DEFAULT_SOURCE_VIEW,
     DEFAULT_YOLO_ROOT, DEFAULT_GTAUG_ROOT, PACKAGE_ROOT, ROOT,

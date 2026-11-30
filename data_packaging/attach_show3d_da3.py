@@ -14,6 +14,12 @@ from typing import Any, Iterable
 import h5py
 import numpy as np
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[1])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from dataset.align_utils import align_depth_to_joints
 from dataset.show3d import SCHEMA_VERSION
 

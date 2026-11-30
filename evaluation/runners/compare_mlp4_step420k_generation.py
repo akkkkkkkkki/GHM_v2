@@ -7,6 +7,12 @@ from pathlib import Path
 
 from rebuttal_inference_20261106.common import ROOT, read, write, require, signature
 from rebuttal_inference_20261106.dual_generation_cpu import digest
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from script.rescore_reconstruction_generation_full62 import prepare, SOURCE, SELECTION, METHODS
 
 OUTPUT = ROOT.parent / 'outputs/dual_vs_diffusion_mlp4_step420k_20261110'

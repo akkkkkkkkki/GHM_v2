@@ -5,6 +5,12 @@ from pathlib import Path
 import h5py
 import numpy as np
 
+from pathlib import Path as _BootstrapPath
+import sys as _bootstrap_sys
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in _bootstrap_sys.path:
+    _bootstrap_sys.path.insert(0, _REPO_ROOT)
+del _BootstrapPath, _bootstrap_sys, _REPO_ROOT
 from hand_eval.generation.schema import MotionSequence
 
 WRIST_BASELINE = "frozen_pose_follow_2d_wrist_fixed_depth"
