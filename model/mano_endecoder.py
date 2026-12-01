@@ -578,43 +578,64 @@ class MANOEnDecoder(nn.Module):
         if self.encode_type in CAM0_ENCODE_TYPES:
             if "T_w2c_raw" not in inputs:
                 raise KeyError(f"{self.encode_type} encoding requires inputs['T_w2c_raw']")
-            global_orient_c0, transl_c0 = self.get_mano_params_c0(
-                mano_w,
-                inputs["T_w2c_raw"],
-                ref_tensor=global_orient_c,
-            )
-            if self.encode_type == CAM0_REL_C0_VEL_ENCODE_TYPE:
-                secondary_orient_r6d = self.get_delta_global_orient_c0_r6d(global_orient_c0)
-                translation_feature = self.get_transl_vel_c0(transl_c0)
-            elif self.encode_type == CAM0_PREV_LOCAL_DELTA_ENCODE_TYPE:
-                secondary_orient_r6d = self.get_delta_global_orient_prev_r6d(global_orient_c0)
-                translation_feature = self.get_transl_delta_prev_local(
-                    transl_c0,
-                    global_orient_c0,
-                )
-            elif self.encode_type == CAM0_PREV_GO_ABS_TRANSL_ENCODE_TYPE:
+            if self.encode_type in {
+                CAM0_PREV_GO_ABS_TRANSL_ENCODE_TYPE,
+                CAM0_ABS_GO_ABS_TRANSL_ENCODE_TYPE,
+            }:
                 global_orient_c0, transl_c0 = self.get_offset_aware_mano_params_c0(
                     mano_w,
                     inputs["T_w2c_raw"],
                     ref_tensor=global_orient_c,
                 )
-                secondary_orient_r6d = self.get_delta_global_orient_prev_r6d(
-                    global_orient_c0
+                inputs["_cached_gt_c0_offset_aware"] = (
+                    (
+                        mano_w["transl"].data_ptr(),
+                        inputs["T_w2c_raw"].data_ptr(),
+                        tuple(mano_w["transl"].shape),
+                        global_orient_c.device,
+                        global_orient_c.dtype,
+                    ),
+                    global_orient_c0.detach(),
+                    transl_c0.detach(),
                 )
-                translation_feature = transl_c0
-            elif self.encode_type == CAM0_ABS_GO_ABS_TRANSL_ENCODE_TYPE:
-                global_orient_c0, transl_c0 = self.get_offset_aware_mano_params_c0(
-                    mano_w,
-                    inputs["T_w2c_raw"],
-                    ref_tensor=global_orient_c,
-                )
-                secondary_orient_r6d = matrix_to_rotation_6d(
-                    axis_angle_to_matrix(global_orient_c0)
-                )
+                if self.encode_type == CAM0_PREV_GO_ABS_TRANSL_ENCODE_TYPE:
+                    secondary_orient_r6d = self.get_delta_global_orient_prev_r6d(
+                        global_orient_c0
+                    )
+                else:
+                    secondary_orient_r6d = matrix_to_rotation_6d(
+                        axis_angle_to_matrix(global_orient_c0)
+                    )
                 translation_feature = transl_c0
             else:
-                secondary_orient_r6d = matrix_to_rotation_6d(axis_angle_to_matrix(global_orient_c0))
-                translation_feature = self.get_transl_vel_c0(transl_c0)
+                global_orient_c0, transl_c0 = self.get_mano_params_c0(
+                    mano_w,
+                    inputs["T_w2c_raw"],
+                    ref_tensor=global_orient_c,
+                )
+                inputs["_cached_gt_c0_affine"] = (
+                    (
+                        mano_w["transl"].data_ptr(),
+                        inputs["T_w2c_raw"].data_ptr(),
+                        tuple(mano_w["transl"].shape),
+                        global_orient_c.device,
+                        global_orient_c.dtype,
+                    ),
+                    global_orient_c0.detach(),
+                    transl_c0.detach(),
+                )
+                if self.encode_type == CAM0_REL_C0_VEL_ENCODE_TYPE:
+                    secondary_orient_r6d = self.get_delta_global_orient_c0_r6d(global_orient_c0)
+                    translation_feature = self.get_transl_vel_c0(transl_c0)
+                elif self.encode_type == CAM0_PREV_LOCAL_DELTA_ENCODE_TYPE:
+                    secondary_orient_r6d = self.get_delta_global_orient_prev_r6d(global_orient_c0)
+                    translation_feature = self.get_transl_delta_prev_local(
+                        transl_c0,
+                        global_orient_c0,
+                    )
+                else:
+                    secondary_orient_r6d = matrix_to_rotation_6d(axis_angle_to_matrix(global_orient_c0))
+                    translation_feature = self.get_transl_vel_c0(transl_c0)
         else:
             # Legacy gravity-view orientation and local velocity.
             R_c2gv = inputs["R_c2gv"]  # (B, L, 3, 3)

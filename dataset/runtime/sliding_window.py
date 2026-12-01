@@ -271,35 +271,41 @@ class SlidingWindowHandDataset(Dataset):
 
     def __getitem__(self, index: int) -> dict[str, Any]:
         window = self.windows[index]
-        sample = self.base_dataset[window.file_index]
-        actual_length = int(sample["length"])
-        if actual_length != window.source_length:
-            raise RuntimeError(
-                "Sliding window source length changed after base loading: "
-                f"file={self.files[window.file_index]}, "
-                f"expected={window.source_length}, got={actual_length}"
-            )
-
-        sample = self._slice_time_major(
-            sample,
+        sample, was_window_sliced = self.base_dataset._load_window_item(
+            window.file_index,
             window.start,
             window.end,
             window.source_length,
         )
-        image_paths = sample.get("image_paths")
-        if image_paths is not None:
-            if not isinstance(image_paths, (list, tuple)) or len(image_paths) != window.source_length:
-                path_count = (
-                    len(image_paths)
-                    if isinstance(image_paths, (list, tuple))
-                    else repr(type(image_paths))
+        if not was_window_sliced:
+            actual_length = int(sample["length"])
+            if actual_length != window.source_length:
+                raise RuntimeError(
+                    "Sliding window source length changed after base loading: "
+                    f"file={self.files[window.file_index]}, "
+                    f"expected={window.source_length}, got={actual_length}"
                 )
-                raise ValueError(
-                    "Sliding-window image paths are not aligned with the base sequence: "
-                    f"expected={window.source_length}, got={path_count}"
-                )
-            sample["image_paths"] = list(image_paths[window.start:window.end])
-        sample["length"] = int(window.end - window.start)
+
+            sample = self._slice_time_major(
+                sample,
+                window.start,
+                window.end,
+                window.source_length,
+            )
+            image_paths = sample.get("image_paths")
+            if image_paths is not None:
+                if not isinstance(image_paths, (list, tuple)) or len(image_paths) != window.source_length:
+                    path_count = (
+                        len(image_paths)
+                        if isinstance(image_paths, (list, tuple))
+                        else repr(type(image_paths))
+                    )
+                    raise ValueError(
+                        "Sliding-window image paths are not aligned with the base sequence: "
+                        f"expected={window.source_length}, got={path_count}"
+                    )
+                sample["image_paths"] = list(image_paths[window.start:window.end])
+            sample["length"] = int(window.end - window.start)
         HandDataset._recompute_camera_motion(sample)
 
         coordinate_store = getattr(self, "coordinate_store", None)

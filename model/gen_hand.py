@@ -588,53 +588,88 @@ class GENHAND(
         if timing_enabled:
             prepare_timings["online_da3"] = self._timing_elapsed(section_start)
 
+        train_like = bool(self.training and mode is not None)
+        mano_c = batch.get("mano_params_c")
+        mano_pose_ref = mano_c.get("pose") if isinstance(mano_c, dict) else None
+        if torch.is_tensor(mano_pose_ref):
+            shared_cache_sig = (
+                mano_pose_ref.data_ptr(),
+                tuple(mano_pose_ref.shape),
+                mano_pose_ref.device,
+                train_like,
+                bool(self.training),
+                batch.get("mode", self.test_mode),
+            )
+            shared_cache = batch.get("_prepared_shared_cache")
+            reuse_shared = bool(
+                isinstance(shared_cache, dict)
+                and shared_cache.get("sig") == shared_cache_sig
+            )
+        else:
+            shared_cache_sig = None
+            shared_cache = None
+            reuse_shared = False
+
         # Encode MANO parameters to latent space
         section_start = self._timing_start() if timing_enabled else 0.0
-        target_x = self.endecoder.encode(batch)  # (B, L, 230)
+        if reuse_shared:
+            encoded_x_raw = shared_cache["encoded_x_raw"]
+        else:
+            encoded_x_raw = self.endecoder.encode(batch)  # (B, L, 230)
         if timing_enabled:
             prepare_timings["encode"] = self._timing_elapsed(section_start)
 
         # For diffusion mode, use regression output for 2d-only samples
         section_start = self._timing_start() if timing_enabled else 0.0
-        if batch['mask'].get('2d_only') != None and mode == "diffusion" and "regression_outputs" in batch:
-            target_x[batch["mask"]["2d_only"]] = batch["regression_outputs"][
-                "model_output"
-            ]["pred_x_start"][batch["mask"]["2d_only"]]
-            # 对于只有2d的话这样训练
-
-        # Create target mask
-        target_x_mask = torch.ones_like(target_x).bool()
-        hand_valid_mask = batch["mask"].get("hand_valid_mask")
-
-        if hand_valid_mask is not None:
-            per_hand_dim = self.endecoder.motion_dim_per_hand
-            hand_target_mask = hand_valid_mask.unsqueeze(-1).expand(
-                -1, -1, -1, per_hand_dim
-            )
-            hand_target_mask = hand_target_mask.reshape(target_x.shape[0], target_x.shape[1], -1)
-            target_x_mask = target_x_mask & hand_target_mask
-
-        # Mask out 2d-only samples
-        if "2d_only" in batch["mask"]:
-            target_x_mask[batch["mask"]["2d_only"]] = False
-
-        # Mask out supervision-in-camera-only samples (if any)
-        if "spv_incam_only" in batch["mask"]:
-            # For these samples, only supervise camera-space parameters 不监督world 坐标
-            # TODO: Adjust based on your supervision strategy
-            pass
-
-        target_x, target_x_mask = self._apply_jointgt_target_overrides(
-            batch,
-            target_x,
-            target_x_mask,
+        has_2d_only_diff_override = bool(
+            batch["mask"].get("2d_only") is not None
+            and mode == "diffusion"
+            and "regression_outputs" in batch
         )
+        if reuse_shared and not has_2d_only_diff_override:
+            target_x = shared_cache["target_x"]
+            target_x_mask = shared_cache["target_x_mask"]
+        else:
+            target_x = encoded_x_raw.clone() if has_2d_only_diff_override else encoded_x_raw
+            if has_2d_only_diff_override:
+                target_x[batch["mask"]["2d_only"]] = batch["regression_outputs"][
+                    "model_output"
+                ]["pred_x_start"][batch["mask"]["2d_only"]]
+                # 对于只有2d的话这样训练
+
+            # Create target mask
+            target_x_mask = torch.ones_like(target_x).bool()
+            hand_valid_mask = batch["mask"].get("hand_valid_mask")
+
+            if hand_valid_mask is not None:
+                per_hand_dim = self.endecoder.motion_dim_per_hand
+                hand_target_mask = hand_valid_mask.unsqueeze(-1).expand(
+                    -1, -1, -1, per_hand_dim
+                )
+                hand_target_mask = hand_target_mask.reshape(target_x.shape[0], target_x.shape[1], -1)
+                target_x_mask = target_x_mask & hand_target_mask
+
+            # Mask out 2d-only samples
+            if "2d_only" in batch["mask"]:
+                target_x_mask[batch["mask"]["2d_only"]] = False
+
+            # Mask out supervision-in-camera-only samples (if any)
+            if "spv_incam_only" in batch["mask"]:
+                # For these samples, only supervise camera-space parameters 不监督world 坐标
+                # TODO: Adjust based on your supervision strategy
+                pass
+
+            target_x, target_x_mask = self._apply_jointgt_target_overrides(
+                batch,
+                target_x,
+                target_x_mask,
+            )
 
         batch["target_x"] = target_x
         batch["target_x_mask"] = target_x_mask
         batch["device"] = target_x.device
         batch["B"], batch["L"] = target_x.shape[:2]
-        if batch.get("text_frame_mask") is not None:
+        if batch.get("text_frame_mask") is not None and not reuse_shared:
             text_frame_mask = torch.as_tensor(
                 batch["text_frame_mask"],
                 device=target_x.device,
@@ -653,10 +688,53 @@ class GENHAND(
                 dtype=torch.bool,
             )
             batch["text_frame_mask"] = text_frame_mask & valid_frames
-        self._prepare_coordinate_fields(batch)
-        self._prepare_mano0_condition(batch)
-        self._prepare_kp2d_obs(batch, train_like=bool(self.training and mode is not None))
-        self._prepare_wrist_condition(batch)
+        if reuse_shared:
+            batch["mano0_cond"] = shared_cache["mano0_cond"]
+            batch["mano0_valid"] = shared_cache["mano0_valid"]
+            if (
+                self.mano0_token_mode == "append_scene"
+                and batch["mano0_cond"] is not None
+                and batch["mano0_valid"] is not None
+            ):
+                valid_tokens = self.mano0_proj(batch["mano0_cond"].to(dtype=torch.float32))
+                empty_tokens = self.mano0_empty_token.expand(int(batch["B"]), -1, -1).to(
+                    device=batch["device"],
+                    dtype=valid_tokens.dtype,
+                )
+                batch["mano0_tokens"] = torch.where(
+                    batch["mano0_valid"][:, :, None],
+                    valid_tokens,
+                    empty_tokens,
+                )
+            else:
+                batch["mano0_tokens"] = None
+            if "wrist" in shared_cache:
+                batch["wrist"] = shared_cache["wrist"]
+                batch.setdefault("mask", {})["has_wrist_mask"] = shared_cache["has_wrist_mask"]
+        else:
+            self._prepare_coordinate_fields(batch)
+            self._prepare_mano0_condition(batch)
+            self._prepare_wrist_condition(batch)
+        # Keep _prepare_kp2d_obs per-mode when train_like has stochastic kp2d/mask_cfg
+        # so the CUDA RNG stream remains bit-exact; reuse when deterministic.
+        kp2d_deterministic = (
+            not train_like
+            or (
+                "mask_cfg" not in self.model_cfg
+                and self._condition_prob(self.model_cfg.get("condition_mask", {}), "kp2d_noise_scale", 0.0) == 0.0
+                and self._condition_prob(self.model_cfg.get("condition_mask", {}), "kp2d_hand_translation_scale", 0.0) == 0.0
+                and self._condition_prob(self.model_cfg.get("condition_mask", {}), "kp2d_hand_scale_log_std", 0.0) == 0.0
+                and self._condition_prob(self.model_cfg.get("condition_mask", {}), "kp2d_outlier_prob", 0.0) == 0.0
+                and self._condition_prob(self.model_cfg.get("condition_mask", {}), "kp2d_occlusion_prob", 0.0) == 0.0
+                and self._condition_prob(self.model_cfg.get("condition_mask", {}), "kp2d_hand_dropout_prob", 0.0) == 0.0
+                and self._condition_prob(self.model_cfg.get("condition_mask", {}), "kp2d_joint_mask_prob", 0.0) == 0.0
+            )
+        )
+        if reuse_shared and kp2d_deterministic and "kp2d" in shared_cache:
+            batch["kp2d"] = shared_cache["kp2d"]
+            batch.setdefault("condition_mask", {})["j2d_visible_mask"] = shared_cache["j2d_visible_mask"]
+        else:
+            self._prepare_kp2d_obs(batch, train_like=train_like)
         if timing_enabled:
             prepare_timings["target_mask_kp2d_wrist"] = self._timing_elapsed(section_start)
 
@@ -673,7 +751,12 @@ class GENHAND(
                 "generation_wrist",
             )
         )
-        if should_prepare_text:
+        if reuse_shared and shared_cache.get("should_prepare_text") == should_prepare_text:
+            if "encoded_text" in shared_cache:
+                batch["encoded_text"] = shared_cache["encoded_text"]
+            if "has_text_sample" in shared_cache:
+                batch["has_text_sample"] = shared_cache["has_text_sample"]
+        elif should_prepare_text:
             if "text_embed" in batch:
                 if mode is None and not self.training:
                     print(
@@ -738,85 +821,106 @@ class GENHAND(
         # Camera conditions keep the existing 6D+3D embedder shapes so a
         # relative-C0 experiment can initialize all weights from a vel checkpoint.
         section_start = self._timing_start() if timing_enabled else 0.0
-        if self.camera_condition_mode == "adjacent_velocity":
-            if "cam_tvel" in batch:
-                batch["f_cam_tvel"] = batch["cam_tvel"]
-            if "cam_angvel" in batch:
-                batch["f_cam_angvel"] = batch["cam_angvel"]
+        if reuse_shared:
+            if "f_cam_angvel" in shared_cache:
+                batch["f_cam_angvel"] = shared_cache["f_cam_angvel"]
+            if "f_cam_tvel" in shared_cache:
+                batch["f_cam_tvel"] = shared_cache["f_cam_tvel"]
+            if "has_cam_mask" in shared_cache:
+                batch.setdefault("condition_mask", {})["has_cam_mask"] = shared_cache["has_cam_mask"]
+            if "camera_projection" in shared_cache:
+                batch["camera_projection"] = shared_cache["camera_projection"]
+                batch["camera_projection_inv"] = shared_cache["camera_projection_inv"]
+                batch["camera_geometry_valid"] = shared_cache["camera_geometry_valid"]
+            batch["f_cliffcam"] = shared_cache["f_cliffcam"]
         else:
-            if "T_w2c_raw" not in batch:
-                raise KeyError(
-                    "relative_c0_pose camera conditioning requires T_w2c_raw"
+            if self.camera_condition_mode == "adjacent_velocity":
+                if "cam_tvel" in batch:
+                    batch["f_cam_tvel"] = batch["cam_tvel"]
+                if "cam_angvel" in batch:
+                    batch["f_cam_angvel"] = batch["cam_angvel"]
+            else:
+                if "T_w2c_raw" not in batch:
+                    raise KeyError(
+                        "relative_c0_pose camera conditioning requires T_w2c_raw"
+                    )
+                rel_rotation_6d, rel_translation, rel_valid, rel_det = (
+                    camera_relative_c0_condition(
+                        batch["T_w2c_raw"],
+                        force_fp32=bool(self.model_cfg.get("camera_condition_fp32", True)),
+                        return_det=True,
+                    )
                 )
-            rel_rotation_6d, rel_translation, rel_valid = (
-                camera_relative_c0_condition(
-                    batch["T_w2c_raw"],
-                    force_fp32=bool(self.model_cfg.get("camera_condition_fp32", True)),
+                batch["_cached_T_w2c_raw_det"] = (
+                    (
+                        batch["T_w2c_raw"].data_ptr(),
+                        tuple(batch["T_w2c_raw"].shape),
+                        rel_det.device,
+                    ),
+                    rel_det,
                 )
-            )
-            batch["f_cam_angvel"] = rel_rotation_6d
-            batch["f_cam_tvel"] = rel_translation
-            condition_mask = batch.setdefault("condition_mask", {})
-            existing_cam_mask = condition_mask.get("has_cam_mask")
-            if existing_cam_mask is not None:
-                rel_valid = rel_valid & existing_cam_mask.to(
-                    device=rel_valid.device,
-                    dtype=torch.bool,
+                batch["f_cam_angvel"] = rel_rotation_6d
+                batch["f_cam_tvel"] = rel_translation
+                condition_mask = batch.setdefault("condition_mask", {})
+                existing_cam_mask = condition_mask.get("has_cam_mask")
+                if existing_cam_mask is not None:
+                    rel_valid = rel_valid & existing_cam_mask.to(
+                        device=rel_valid.device,
+                        dtype=torch.bool,
+                    )
+                condition_mask["has_cam_mask"] = rel_valid
+
+            if train_like:
+                maybe_augment_camera_condition_noise(
+                    batch,
+                    getattr(self, "camera_condition_noise_augmentation_cfg", None),
+                    training=True,
                 )
-            condition_mask["has_cam_mask"] = rel_valid
+            else:
+                add_camera_condition_noise(
+                    batch,
+                    self.camera_condition_noise_rot6d_std,
+                    self.camera_condition_noise_translation_std,
+                    self.camera_condition_noise_seed,
+                )
 
-        train_like = bool(self.training and mode is not None)
-        if train_like:
-            maybe_augment_camera_condition_noise(
-                batch,
-                getattr(self, "camera_condition_noise_augmentation_cfg", None),
-                training=True,
-            )
-        else:
-            add_camera_condition_noise(
-                batch,
-                self.camera_condition_noise_rot6d_std,
-                self.camera_condition_noise_translation_std,
-                self.camera_condition_noise_seed,
-            )
+            if getattr(self, "motion_camera_prope", False):
+                # Construct physical camera matrices BEFORE normalizing/clipping
+                # the MLP's f_cam_* vectors below. Reuse the same noise draw.
+                image_hw = batch.get("fullimg_source_image_sizes")
+                if image_hw is None:
+                    image_hw = batch.get("camera_image_hw")
+                if image_hw is None:
+                    raise ValueError("motion_camera_prope requires camera_image_hw from the data loader")
+                P, P_inv, geometry_valid = build_motion_camera_projection(
+                    batch["f_cam_angvel"], batch["f_cam_tvel"], batch["K_fullimg"], image_hw,
+                )
+                batch["camera_projection"] = P
+                batch["camera_projection_inv"] = P_inv
+                batch["camera_geometry_valid"] = geometry_valid
 
-        if getattr(self, "motion_camera_prope", False):
-            # Construct physical camera matrices BEFORE normalizing/clipping
-            # the MLP's f_cam_* vectors below. Reuse the same noise draw.
-            image_hw = batch.get("fullimg_source_image_sizes")
-            if image_hw is None:
-                image_hw = batch.get("camera_image_hw")
-            if image_hw is None:
-                raise ValueError("motion_camera_prope requires camera_image_hw from the data loader")
-            P, P_inv, geometry_valid = build_motion_camera_projection(
-                batch["f_cam_angvel"], batch["f_cam_tvel"], batch["K_fullimg"], image_hw,
-            )
-            batch["camera_projection"] = P
-            batch["camera_projection_inv"] = P_inv
-            batch["camera_geometry_valid"] = geometry_valid
+            # Compute f_cliffcam for each hand separately
+            # bbx_xys: (B, L, 2, 3) - [left, right] hands
+            # f_cliffcam: (B, L, 2, 3) - each hand gets its own cliff cam
+            if "bbx_xys" in batch and "K_fullimg" in batch:
+                bbx_xys = batch["bbx_xys"]  # (B, L, 2, 3)
+                K_fullimg = batch["K_fullimg"]  # (B, 3, 3)
+                B, L = bbx_xys.shape[:2]
 
-        # Compute f_cliffcam for each hand separately
-        # bbx_xys: (B, L, 2, 3) - [left, right] hands
-        # f_cliffcam: (B, L, 2, 3) - each hand gets its own cliff cam
-        if "bbx_xys" in batch and "K_fullimg" in batch:
-            bbx_xys = batch["bbx_xys"]  # (B, L, 2, 3)
-            K_fullimg = batch["K_fullimg"]  # (B, 3, 3)
-            B, L = bbx_xys.shape[:2]
+                f_cliffcam_list = []
+                for hand_idx in range(2):  # left=0, right=1
+                    # Extract bbx for this hand: (B, L, 3)
+                    bbx_hand = bbx_xys[:, :, hand_idx, :]
+                    # Compute cliff cam for this hand
+                    f_cliffcam_hand = compute_bbox_info_bedlam(bbx_hand, K_fullimg)  # (B, L, 3)
+                    f_cliffcam_list.append(f_cliffcam_hand)
 
-            f_cliffcam_list = []
-            for hand_idx in range(2):  # left=0, right=1
-                # Extract bbx for this hand: (B, L, 3)
-                bbx_hand = bbx_xys[:, :, hand_idx, :]
-                # Compute cliff cam for this hand
-                f_cliffcam_hand = compute_bbox_info_bedlam(bbx_hand, K_fullimg)  # (B, L, 3)
-                f_cliffcam_list.append(f_cliffcam_hand)
-
-            # Stack: (B, L, 2, 3) - [left, right]
-            batch["f_cliffcam"] = torch.stack(f_cliffcam_list, dim=2)
-        else:
-            # Fallback: if no bbx_xys, create dummy f_cliffcam
-            B, L = batch["B"], batch["L"]
-            batch["f_cliffcam"] = torch.zeros(B, L, 2, 3).to(batch["device"])
+                # Stack: (B, L, 2, 3) - [left, right]
+                batch["f_cliffcam"] = torch.stack(f_cliffcam_list, dim=2)
+            else:
+                # Fallback: if no bbx_xys, create dummy f_cliffcam
+                B, L = batch["B"], batch["L"]
+                batch["f_cliffcam"] = torch.zeros(B, L, 2, 3).to(batch["device"])
         if timing_enabled:
             prepare_timings["cliffcam"] = self._timing_elapsed(section_start)
 
@@ -922,9 +1026,46 @@ class GENHAND(
 
         # Normalize attributes 这个目前还没用，genmo也没配置到
         section_start = self._timing_start() if timing_enabled else 0.0
-        for k in self.normalizer_stats:
-            if k in batch:
-                batch[k] = self.normalize_attr(batch[k], k)
+        if reuse_shared:
+            if not kp2d_deterministic and "kp2d" in self.normalizer_stats and "kp2d" in batch:
+                batch["kp2d"] = self.normalize_attr(batch["kp2d"], "kp2d")
+        else:
+            for k in self.normalizer_stats:
+                if k in batch:
+                    batch[k] = self.normalize_attr(batch[k], k)
+            cache_entry = {
+                "sig": shared_cache_sig,
+                "encoded_x_raw": encoded_x_raw,
+                "target_x": target_x,
+                "target_x_mask": target_x_mask,
+                "mano0_cond": batch.get("mano0_cond"),
+                "mano0_valid": batch.get("mano0_valid"),
+                "mano0_tokens": batch.get("mano0_tokens"),
+                "should_prepare_text": should_prepare_text,
+                "f_cliffcam": batch["f_cliffcam"],
+            }
+            if "wrist" in batch:
+                cache_entry["wrist"] = batch["wrist"]
+                cache_entry["has_wrist_mask"] = batch.get("mask", {}).get("has_wrist_mask")
+            if kp2d_deterministic and "kp2d" in batch:
+                cache_entry["kp2d"] = batch["kp2d"]
+                cache_entry["j2d_visible_mask"] = batch.get("condition_mask", {}).get("j2d_visible_mask")
+            if "encoded_text" in batch:
+                cache_entry["encoded_text"] = batch["encoded_text"]
+            if "has_text_sample" in batch:
+                cache_entry["has_text_sample"] = batch["has_text_sample"]
+            if "f_cam_angvel" in batch:
+                cache_entry["f_cam_angvel"] = batch["f_cam_angvel"]
+            if "f_cam_tvel" in batch:
+                cache_entry["f_cam_tvel"] = batch["f_cam_tvel"]
+            if "has_cam_mask" in batch.get("condition_mask", {}):
+                cache_entry["has_cam_mask"] = batch["condition_mask"]["has_cam_mask"]
+            if "camera_projection" in batch:
+                cache_entry["camera_projection"] = batch["camera_projection"]
+                cache_entry["camera_projection_inv"] = batch["camera_projection_inv"]
+                cache_entry["camera_geometry_valid"] = batch["camera_geometry_valid"]
+            if shared_cache_sig is not None:
+                batch["_prepared_shared_cache"] = cache_entry
         if timing_enabled:
             prepare_timings["normalize"] = self._timing_elapsed(section_start)
             prepare_timings["total"] = self._timing_elapsed(prepare_start)
@@ -966,6 +1107,15 @@ class GENHAND(
             if torch.is_tensor(pred_x_start) and pred_x_start.shape[0] == len(metadata):
                 return False
 
+        if hasattr(self.pipeline.diffusion, "_forced_regression_xstart_mask_with_any"):
+            _, has_any_forced = (
+                self.pipeline.diffusion._forced_regression_xstart_mask_with_any(
+                    batch,
+                    len(metadata),
+                    length.device,
+                )
+            )
+            return has_any_forced
         forced_mask = self.pipeline.diffusion._forced_regression_xstart_mask(
             batch,
             len(metadata),

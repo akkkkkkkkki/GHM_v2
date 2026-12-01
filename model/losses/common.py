@@ -116,7 +116,7 @@ def _hot3d_left_shape_supervision_config(args):
     return config if mode == "corrected_geometry" else None
 
 
-def _dataset_sample_mask(inputs, dataset_ids, B, device):
+def _dataset_sample_mask_values(inputs, dataset_ids, B):
     metadata = inputs.get("meta")
     if not isinstance(metadata, (list, tuple)) or len(metadata) != B:
         raise ValueError(
@@ -128,6 +128,11 @@ def _dataset_sample_mask(inputs, dataset_ids, B, device):
     for meta in metadata:
         dataset_id = meta.get("dataset_id") if isinstance(meta, dict) else None
         values.append(str(dataset_id).lower() in normalized_ids)
+    return values
+
+
+def _dataset_sample_mask(inputs, dataset_ids, B, device):
+    values = _dataset_sample_mask_values(inputs, dataset_ids, B)
     return torch.tensor(values, device=device, dtype=torch.bool)
 
 
@@ -145,9 +150,11 @@ def _mask_hot3d_left_beta_simple_target(
     config = _hot3d_left_shape_supervision_config(args)
     if config is None:
         return target_x_mask
-    hot3d = _hot3d_sample_mask(inputs, target_x_mask.shape[0], target_x_mask.device, config)
-    if not bool(hot3d.any().item()):
+    dataset_ids = config.get("dataset_ids", HOT3D_DATASET_IDS)
+    values = _dataset_sample_mask_values(inputs, dataset_ids, target_x_mask.shape[0])
+    if not any(values):
         return target_x_mask
+    hot3d = torch.tensor(values, device=target_x_mask.device, dtype=torch.bool)
     output = target_x_mask.clone()
     beta_indices = endecoder.indices_per_hand["betas"].to(device=output.device)
     output[:, :, beta_indices] &= ~hot3d[:, None, None]
@@ -165,9 +172,11 @@ def _override_hot3d_corrected_left_gt_geometry(
         return gt_geom
     joints = gt_geom["joints"]
     B = joints.shape[0]
-    hot3d = _hot3d_sample_mask(inputs, B, joints.device, config)
-    if not bool(hot3d.any().item()):
+    dataset_ids = config.get("dataset_ids", HOT3D_DATASET_IDS)
+    values = _dataset_sample_mask_values(inputs, dataset_ids, B)
+    if not any(values):
         return gt_geom
+    hot3d = torch.tensor(values, device=joints.device, dtype=torch.bool)
 
     params = inputs["mano_params_c"]
     with torch.no_grad():
@@ -543,11 +552,29 @@ def _gate_go_c_motion_mask_by_f_imgseq(target_x_mask, inputs, dim_per_hand):
 
 def _get_safe_bbx_xys(inputs):
     """Replace invalid-hand bbox size with a safe value to avoid divide-by-zero."""
-    safe_bbx_xys = inputs["bbx_xys"].clone()
-    hand_valid_mask = inputs["mask"]["hand_valid_mask"].to(dtype=torch.bool)
-    bbx_mask = inputs["mask"].get("has_bbx_mask", torch.ones_like(hand_valid_mask)).to(dtype=torch.bool)
+    bbx_xys = inputs["bbx_xys"]
+    hand_valid_mask = inputs["mask"]["hand_valid_mask"]
+    bbx_mask_raw = inputs["mask"].get("has_bbx_mask")
+    cache_sig = (
+        bbx_xys.data_ptr(),
+        tuple(bbx_xys.shape),
+        hand_valid_mask.data_ptr(),
+        bbx_mask_raw.data_ptr() if torch.is_tensor(bbx_mask_raw) else None,
+        bbx_xys.device,
+    )
+    cached = inputs.get("_cached_safe_bbx_xys")
+    if cached is not None and cached[0] == cache_sig:
+        return cached[1]
+    safe_bbx_xys = bbx_xys.clone()
+    hand_valid_mask = hand_valid_mask.to(dtype=torch.bool)
+    bbx_mask = (
+        bbx_mask_raw.to(dtype=torch.bool)
+        if bbx_mask_raw is not None
+        else torch.ones_like(hand_valid_mask)
+    )
     valid_bbx_mask = hand_valid_mask & bbx_mask
     safe_bbx_xys[..., 2].masked_fill_(~valid_bbx_mask, 1.0)
+    inputs["_cached_safe_bbx_xys"] = (cache_sig, safe_bbx_xys)
     return safe_bbx_xys
 
 
@@ -577,12 +604,34 @@ def _get_mano_sample_mask(inputs, B, device):
     return _get_sample_bool_mask(inputs, "has_mano", B, device, default=True)
 
 
-def _get_jointgt_sample_mask(inputs, B, device):
+def _get_jointgt_sample_mask_with_any(inputs, B, device):
     if "joints_3d_c" not in inputs:
-        return torch.zeros(B, dtype=torch.bool, device=device)
+        return torch.zeros(B, dtype=torch.bool, device=device), False
+    mask_dict = inputs.get("mask", {})
+    raw_has_joint3d = mask_dict.get("has_joint3d")
+    if raw_has_joint3d is None:
+        return torch.zeros(B, dtype=torch.bool, device=device), False
+    raw_has_mano = mask_dict.get("has_mano")
+    cache_sig = (
+        B,
+        device,
+        raw_has_joint3d.data_ptr() if torch.is_tensor(raw_has_joint3d) else id(raw_has_joint3d),
+        raw_has_mano.data_ptr() if torch.is_tensor(raw_has_mano) else id(raw_has_mano),
+    )
+    cached = inputs.get("_cached_jointgt_sample_mask")
+    if cached is not None and cached[0] == cache_sig:
+        return cached[1], cached[2]
     has_joint3d = _get_sample_bool_mask(inputs, "has_joint3d", B, device, default=False)
     has_mano = _get_mano_sample_mask(inputs, B, device)
-    return has_joint3d & ~has_mano
+    jointgt_mask = has_joint3d & ~has_mano
+    has_any = bool(jointgt_mask.any().item())
+    inputs["_cached_jointgt_sample_mask"] = (cache_sig, jointgt_mask, has_any)
+    return jointgt_mask, has_any
+
+
+def _get_jointgt_sample_mask(inputs, B, device):
+    mask, _ = _get_jointgt_sample_mask_with_any(inputs, B, device)
+    return mask
 
 
 def _get_dataset_sample_mask(inputs, dataset_ids, B, device):

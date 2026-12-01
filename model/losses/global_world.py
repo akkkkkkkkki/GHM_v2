@@ -49,6 +49,7 @@ from model.losses.consistency import _global_orient_c0_chordal_terms
 from model.losses.consistency import _global_orient_c0_rollout_chordal_terms
 from model.losses.consistency import _go_prev_pair_consistency_terms
 from model.losses.consistency import _maybe_attach_global_orient_c0
+from model.losses.consistency import _cached_raw_extrinsic_frame_valid
 from model.losses.consistency import _raw_extrinsic_frame_valid
 from model.losses.consistency import _raw_extrinsic_valid
 from model.losses.consistency import _transl_prev_local_pair_consistency_terms
@@ -69,19 +70,64 @@ def compute_extra_global_loss(inputs, outputs, ppl, mode):
     )
     hand_mask_global = hand_mask_global & mano_sample_mask[:, None, None]
 
-    def get_c0_valid_mask():
-        valid_mask = hand_mask_global
-        if "T_w2c_raw" in inputs:
-            raw_valid = _raw_extrinsic_valid(inputs["T_w2c_raw"].to(device=decode_dict["hand_pose"].device))
-            valid_mask = valid_mask & raw_valid[:, None, None]
-        return valid_mask
+    _c0_valid_mask = hand_mask_global
+    if "T_w2c_raw" in inputs:
+        raw_valid = _cached_raw_extrinsic_frame_valid(
+            inputs,
+            inputs["T_w2c_raw"],
+            decode_dict["hand_pose"].device,
+        )[:, 0]
+        _c0_valid_mask = _c0_valid_mask & raw_valid[:, None, None]
 
-    with torch.no_grad():
+    def get_c0_valid_mask():
+        return _c0_valid_mask
+
+    transl_c0_weight = float(_weight_value(weights, "transl_c0", 0.0))
+    if transl_c0_weight <= 0.0:
+        pred_gv_weight = float(_weight_value(weights, "pred_gv_go_transl_c0", 0.0))
+        transl_c0_weight = pred_gv_weight if pred_gv_weight > 0.0 else float(_weight_value(weights, "transl_w", 0.0))
+
+    (
+        low_noise_selection,
+        low_noise_extra_weight,
+        low_noise_detach_rollout_orientation,
+    ) = (
+        _transl_c0_diffusion_low_noise_selection(
+            outputs,
+            ppl,
+            mode,
+            batch_size=hand_mask_global.shape[0],
+            device=hand_mask_global.device,
+        )
+    )
+    timestep_weights = _transl_c0_diffusion_timestep_weights(
+        outputs,
+        ppl,
+        mode,
+        batch_size=hand_mask_global.shape[0],
+        device=hand_mask_global.device,
+    )
+    need_grad_transl_c0 = bool(
+        transl_c0_weight > 0.0
+        or low_noise_selection is not None
+        or timestep_weights is not None
+    )
+
+    if need_grad_transl_c0:
         pred_mano_params_c0 = _get_pred_mano_params_in_first_raw_camera(
             inputs,
             decode_dict,
             detach_orientation=False,
         )
+    else:
+        with torch.no_grad():
+            pred_mano_params_c0 = _get_pred_mano_params_in_first_raw_camera(
+                inputs,
+                decode_dict,
+                detach_orientation=False,
+            )
+
+    with torch.no_grad():
         if "transl_c0" in decode_dict:
             gt_mano_params_c0 = (
                 _get_offset_aware_gt_mano_params_in_first_raw_camera(
@@ -97,7 +143,7 @@ def compute_extra_global_loss(inputs, outputs, ppl, mode):
             )
         if pred_mano_params_c0 is not None and gt_mano_params_c0 is not None:
             transl_c0_error = F.l1_loss(
-                pred_mano_params_c0["transl"],
+                pred_mano_params_c0["transl"].detach(),
                 gt_mano_params_c0["transl"],
                 reduction="none",
             )
@@ -369,55 +415,7 @@ def compute_extra_global_loss(inputs, outputs, ppl, mode):
                 rollout_mask,
             )
 
-    transl_c0_weight = float(_weight_value(weights, "transl_c0", 0.0))
-    if transl_c0_weight <= 0.0:
-        pred_gv_weight = float(_weight_value(weights, "pred_gv_go_transl_c0", 0.0))
-        transl_c0_weight = pred_gv_weight if pred_gv_weight > 0.0 else float(_weight_value(weights, "transl_w", 0.0))
-
-    (
-        low_noise_selection,
-        low_noise_extra_weight,
-        low_noise_detach_rollout_orientation,
-    ) = (
-        _transl_c0_diffusion_low_noise_selection(
-            outputs,
-            ppl,
-            mode,
-            batch_size=hand_mask_global.shape[0],
-            device=hand_mask_global.device,
-        )
-    )
-    timestep_weights = _transl_c0_diffusion_timestep_weights(
-        outputs,
-        ppl,
-        mode,
-        batch_size=hand_mask_global.shape[0],
-        device=hand_mask_global.device,
-    )
-
-    if (
-        transl_c0_weight > 0.0
-        or low_noise_selection is not None
-        or timestep_weights is not None
-    ):
-        pred_mano_params_c0 = _get_pred_mano_params_in_first_raw_camera(
-            inputs,
-            decode_dict,
-            detach_orientation=False,
-        )
-        if "transl_c0" in decode_dict:
-            gt_mano_params_c0 = (
-                _get_offset_aware_gt_mano_params_in_first_raw_camera(
-                    inputs,
-                    decode_dict["hand_pose"],
-                    endecoder,
-                )
-            )
-        else:
-            gt_mano_params_c0 = _get_gt_mano_params_in_first_raw_camera(
-                inputs,
-                decode_dict["hand_pose"],
-            )
+    if need_grad_transl_c0:
         if pred_mano_params_c0 is not None and gt_mano_params_c0 is not None:
             transl_c0_loss_raw = F.l1_loss(
                 pred_mano_params_c0["transl"],

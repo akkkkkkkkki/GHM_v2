@@ -88,7 +88,7 @@ def _global_orient_c0_rollout_chordal_terms(
     return chordal, geodesic_deg
 
 
-def _camera_c0_to_ci_transform(T_w2c_raw, ref_tensor):
+def _camera_c0_to_ci_transform(T_w2c_raw, ref_tensor, *, extrinsic_frame_valid=None):
     """Return the rigid transform from the first raw camera to each camera."""
     if T_w2c_raw.ndim != 4 or T_w2c_raw.shape[-2:] != (4, 4):
         raise ValueError(
@@ -106,7 +106,11 @@ def _camera_c0_to_ci_transform(T_w2c_raw, ref_tensor):
         R_ci_from_c0,
         t_w2c0.expand(-1, T.shape[1], -1),
     )
-    valid = _raw_extrinsic_frame_valid(T)
+    valid = (
+        extrinsic_frame_valid
+        if extrinsic_frame_valid is not None
+        else _raw_extrinsic_frame_valid(T)
+    )
     valid = valid & valid[:, :1]
     return R_ci_from_c0, t_ci_from_c0, valid
 
@@ -242,6 +246,8 @@ def _absolute_transl_c0_to_ci_wrist_consistency_terms(
     teacher_betas,
     T_w2c_raw,
     endecoder,
+    *,
+    extrinsic_frame_valid=None,
 ):
     """Compare absolute c0 MANO translations through physical wrist points."""
     expected_shape = teacher_wrist_ci.shape
@@ -262,6 +268,7 @@ def _absolute_transl_c0_to_ci_wrist_consistency_terms(
     R_ci_from_c0, t_ci_from_c0, extrinsic_valid = _camera_c0_to_ci_transform(
         T_w2c_raw,
         transl_c0,
+        extrinsic_frame_valid=extrinsic_frame_valid,
     )
     with torch.no_grad():
         safe_teacher_go_ci = torch.nan_to_num(
@@ -309,14 +316,15 @@ def _adjacent_pair_mask(frame_mask):
     return pair_mask
 
 
-def _camera_to_world_transform(T_w2c_raw, ref_tensor):
+def _camera_to_world_transform(T_w2c_raw, ref_tensor, *, extrinsic_frame_valid=None):
     """Return per-frame camera-to-world transforms and extrinsic validity."""
     if T_w2c_raw.ndim != 4 or T_w2c_raw.shape[-2:] != (4, 4):
         raise ValueError(
             f"Expected T_w2c_raw shape (B,L,4,4), got {tuple(T_w2c_raw.shape)}"
         )
     T = T_w2c_raw.to(device=ref_tensor.device, dtype=torch.float32)
-    extrinsic_frame_valid = _raw_extrinsic_frame_valid(T)
+    if extrinsic_frame_valid is None:
+        extrinsic_frame_valid = _raw_extrinsic_frame_valid(T)
     T = torch.nan_to_num(T, nan=0.0, posinf=0.0, neginf=0.0)
     R_w2ci = T[:, :, :3, :3]
     t_w2ci = T[:, :, :3, 3]
@@ -333,6 +341,8 @@ def _go_prev_pair_consistency_terms(
     delta_global_orient_prev,
     teacher_global_orient_ci,
     T_w2c_raw,
+    *,
+    extrinsic_frame_valid=None,
 ):
     """Compare each predicted adjacent rotation with a detached direct teacher."""
     if delta_global_orient_prev.shape != teacher_global_orient_ci.shape:
@@ -350,6 +360,7 @@ def _go_prev_pair_consistency_terms(
     R_world_from_ci, _, extrinsic_frame_valid = _camera_to_world_transform(
         T_w2c_raw,
         delta_global_orient_prev,
+        extrinsic_frame_valid=extrinsic_frame_valid,
     )
     teacher_go_world_rot = R_world_from_ci[:, :, None] @ axis_angle_to_matrix(
         torch.nan_to_num(
@@ -760,15 +771,31 @@ def _get_gt_mano_params_in_first_raw_camera(inputs, ref_tensor):
         return None
 
     mano_params_w = inputs["mano_params_w"]
-    global_orient_w = mano_params_w["global_orient"].to(ref_tensor)
-    transl_w = mano_params_w["transl"].to(ref_tensor)
-    R_w2c0 = T_w2c_raw[:, 0, :3, :3].to(ref_tensor)
-    t_w2c0 = T_w2c_raw[:, 0, :3, 3].to(ref_tensor)
+    cache_sig = (
+        mano_params_w["transl"].data_ptr(),
+        T_w2c_raw.data_ptr(),
+        tuple(mano_params_w["transl"].shape),
+        ref_tensor.device,
+        ref_tensor.dtype,
+    )
+    cached = inputs.get("_cached_gt_c0_affine")
+    if cached is not None and cached[0] == cache_sig:
+        global_orient_c0, transl_c0 = cached[1], cached[2]
+    else:
+        global_orient_w = mano_params_w["global_orient"].to(ref_tensor)
+        transl_w = mano_params_w["transl"].to(ref_tensor)
+        R_w2c0 = T_w2c_raw[:, 0, :3, :3].to(ref_tensor)
+        t_w2c0 = T_w2c_raw[:, 0, :3, 3].to(ref_tensor)
 
-    R_w = axis_angle_to_matrix(global_orient_w)
-    R_c0 = torch.einsum("bij,blhjk->blhik", R_w2c0, R_w)
-    global_orient_c0 = matrix_to_axis_angle(R_c0)
-    transl_c0 = torch.einsum("bij,blhj->blhi", R_w2c0, transl_w) + t_w2c0[:, None, None]
+        R_w = axis_angle_to_matrix(global_orient_w)
+        R_c0 = torch.einsum("bij,blhjk->blhik", R_w2c0, R_w)
+        global_orient_c0 = matrix_to_axis_angle(R_c0)
+        transl_c0 = torch.einsum("bij,blhj->blhi", R_w2c0, transl_w) + t_w2c0[:, None, None]
+        inputs["_cached_gt_c0_affine"] = (
+            cache_sig,
+            global_orient_c0.detach(),
+            transl_c0.detach(),
+        )
 
     return {
         "hand_pose": mano_params_w["pose"].to(ref_tensor),
@@ -788,12 +815,28 @@ def _get_offset_aware_gt_mano_params_in_first_raw_camera(
     T_w2c_raw = inputs["T_w2c_raw"]
     if T_w2c_raw.ndim != 4 or T_w2c_raw.shape[-2:] != (4, 4):
         return None
-    global_orient_c0, transl_c0 = endecoder.get_offset_aware_mano_params_c0(
-        inputs["mano_params_w"],
-        T_w2c_raw,
-        ref_tensor=ref_tensor,
-    )
     mano_params_w = inputs["mano_params_w"]
+    cache_sig = (
+        mano_params_w["transl"].data_ptr(),
+        T_w2c_raw.data_ptr(),
+        tuple(mano_params_w["transl"].shape),
+        ref_tensor.device,
+        ref_tensor.dtype,
+    )
+    cached = inputs.get("_cached_gt_c0_offset_aware")
+    if cached is not None and cached[0] == cache_sig:
+        global_orient_c0, transl_c0 = cached[1], cached[2]
+    else:
+        global_orient_c0, transl_c0 = endecoder.get_offset_aware_mano_params_c0(
+            mano_params_w,
+            T_w2c_raw,
+            ref_tensor=ref_tensor,
+        )
+        inputs["_cached_gt_c0_offset_aware"] = (
+            cache_sig,
+            global_orient_c0.detach(),
+            transl_c0.detach(),
+        )
     return {
         "hand_pose": mano_params_w["pose"].to(ref_tensor),
         "betas": mano_params_w["shape"].to(ref_tensor),
@@ -802,14 +845,30 @@ def _get_offset_aware_gt_mano_params_in_first_raw_camera(
     }
 
 
-def _raw_extrinsic_frame_valid(T_w2c_raw):
+def _raw_extrinsic_frame_valid(T_w2c_raw, *, det=None):
     """Return per-frame validity for raw world-to-camera extrinsics."""
     R = T_w2c_raw[..., :3, :3]
     t = T_w2c_raw[..., :3, 3]
     finite = torch.isfinite(R).all(dim=(-1, -2)) & torch.isfinite(t).all(dim=-1)
     nonzero = R.abs().sum(dim=(-1, -2)) > 1e-4
-    det = torch.linalg.det(R.float()).abs().to(R)
-    return finite & nonzero & (det > 0.1)
+    if det is None:
+        det = torch.linalg.det(R.float())
+    det_abs = det.abs().to(R)
+    return finite & nonzero & (det_abs > 0.1)
+
+
+def _cached_raw_extrinsic_frame_valid(inputs, T_w2c_raw, device):
+    """Cache per-frame raw extrinsic validity on inputs to avoid repeated linalg.det."""
+    sig = (T_w2c_raw.data_ptr(), tuple(T_w2c_raw.shape), device)
+    cached = inputs.get("_cached_raw_extrinsic_frame_valid")
+    if cached is not None and cached[0] == sig:
+        return cached[1]
+    T_dev = T_w2c_raw.to(device=device, dtype=torch.float32)
+    det_cached = inputs.get("_cached_T_w2c_raw_det")
+    det = det_cached[1] if (det_cached is not None and det_cached[0] == sig) else None
+    valid = _raw_extrinsic_frame_valid(T_dev, det=det)
+    inputs["_cached_raw_extrinsic_frame_valid"] = (sig, valid)
+    return valid
 
 
 def _raw_extrinsic_valid(T_w2c_raw):

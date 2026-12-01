@@ -214,8 +214,16 @@ class HandPipeline(nn.Module):
                 )
 
             simple_loss_raw = F.mse_loss(pred_x, target_x, reduction='none')
-            sample_weights = pred_x.new_ones(pred_x.shape[0])
-            if mode == "diffusion":
+            unit_weights = bool(
+                mode != "diffusion"
+                or model_output.get("_unit_sample_weights", False)
+                or (
+                    model_output.get("t_weights") is None
+                    and model_output.get("loss_t_weights") is None
+                )
+            )
+            if not unit_weights:
+                sample_weights = pred_x.new_ones(pred_x.shape[0])
                 t_weights = model_output.get("t_weights")
                 if t_weights is not None:
                     sample_weights = sample_weights * t_weights.to(
@@ -228,8 +236,9 @@ class HandPipeline(nn.Module):
                         device=sample_weights.device,
                         dtype=sample_weights.dtype,
                     )
+                unit_weights = bool(torch.all(sample_weights == 1))
 
-            if torch.all(sample_weights == 1):
+            if unit_weights:
                 simple_loss = _masked_mean(simple_loss_raw, target_x_mask)
                 sample_weight_mean = simple_loss.new_ones(())
             else:
@@ -237,13 +246,17 @@ class HandPipeline(nn.Module):
                     simple_loss_raw,
                     target_x_mask,
                 )
-                valid_weights = sample_weights * valid_sample_mask.to(sample_weights.dtype)
+                valid_mask_f = valid_sample_mask.to(sample_weights.dtype)
+                valid_weights = sample_weights * valid_mask_f
                 simple_loss = (
                     per_sample_loss * valid_weights
                 ).sum() / valid_weights.sum().clamp_min(1.0)
-                sample_weight_mean = valid_weights[
-                    valid_sample_mask
-                ].mean() if valid_sample_mask.any() else valid_weights.mean()
+                valid_count = valid_mask_f.sum()
+                sample_weight_mean = torch.where(
+                    valid_count > 0,
+                    valid_weights.sum() / valid_count.clamp_min(1.0),
+                    valid_weights.mean(),
+                )
 
             total_loss += simple_loss * self.weights.get('simple', 1.0)
             outputs['simple_loss'] = simple_loss

@@ -14,6 +14,7 @@ from dataset.runtime.camera_geometry import camera_image_hw
 from dataset.runtime.registry import (
     PACKAGE_SPLIT_NAMES,
     SEQUENCE_SAMPLE_KEYS,
+    SLIDING_STATIC_TENSOR_KEYS,
     TARGET_XY_PATTERN,
     TEXT_FILENAME_BY_DATASET,
     UNKNOWN_COORD,
@@ -21,6 +22,8 @@ from dataset.runtime.registry import (
     WITH_COORD,
     _hoi4d_cache_key_from_stem,
 )
+
+_SLIDING_NON_TIME_H5_KEYS = SLIDING_STATIC_TENSOR_KEYS | {"text_option_group_id"}
 
 _DEBUG_TIMING = os.environ.get("DEBUG_TIMING", "0").upper() in {"1", "TRUE", "YES", "ON"}
 _DEBUG_TIMING_DATASET_SLOW_MS = float(os.environ.get("DEBUG_TIMING_DATASET_SLOW_MS", "200"))
@@ -135,48 +138,99 @@ def parse_caption_coord_ratio(text: Any) -> torch.Tensor:
     )
 
 
-def load_h5(path: Path, *, skip_scene: bool = False) -> dict[str, Any]:
+def load_h5(
+    path: Path,
+    *,
+    skip_scene: bool = False,
+    window_slice: tuple[int, int, int] | None = None,
+) -> dict[str, Any]:
     import h5py
 
     result = {}
 
-    def convert_value(v):
-        if isinstance(v, h5py.Dataset):
-            # Convert dataset to numpy, then to torch tensor if applicable
-            arr = v[()]
-            if h5py.check_string_dtype(v.dtype) is not None:
-                return _decode_h5_text_value(arr)
-            if arr.dtype == object or arr.ndim == 0:
-                return _decode_h5_text_value(arr)
-            return torch.from_numpy(arr)
-        elif isinstance(v, h5py.Group):
-            # Recursively convert group to dict
-            return convert_group(v)
-        elif isinstance(v, (int, float, str, bool)):
-            return v
-        else:
-            return v
-
-    def convert_group(grp: h5py.Group) -> dict[str, Any]:
-        out = {}
-        # Copy attributes
-        for k, v in grp.attrs.items():
-            out[k] = _decode_h5_text_value(v)
-        # Copy datasets/groups
-        for k, v in grp.items():
-            out[k] = convert_value(v)
-        return out
-
     with h5py.File(path, "r") as f:
+        active_slice: tuple[int, int, int] | None = None
+        if window_slice is not None:
+            slice_start, slice_end, expected_source_length = (
+                int(window_slice[0]),
+                int(window_slice[1]),
+                int(window_slice[2]),
+            )
+            actual_length: int | None = None
+            if "length" in f.attrs:
+                actual_length = int(f.attrs["length"])
+            elif "length" in f:
+                actual_length = int(f["length"][()])
+            else:
+                for seq_key in SEQUENCE_SAMPLE_KEYS:
+                    if seq_key in f and getattr(f[seq_key], "shape", None):
+                        actual_length = int(f[seq_key].shape[0])
+                        break
+            if actual_length == expected_source_length:
+                active_slice = (slice_start, slice_end, expected_source_length)
+
+        skip_recomputed_cam_vel = bool(active_slice is not None and "T_w2c" in f)
+
+        def convert_value(v, key_name: str | None = None):
+            if isinstance(v, h5py.Dataset):
+                if h5py.check_string_dtype(v.dtype) is not None:
+                    return _decode_h5_text_value(v[()])
+                if (
+                    active_slice is not None
+                    and v.dtype != object
+                    and v.ndim > 0
+                    and key_name not in _SLIDING_NON_TIME_H5_KEYS
+                    and int(v.shape[0]) == active_slice[2]
+                ):
+                    arr = v[active_slice[0] : active_slice[1]]
+                    return torch.from_numpy(arr)
+                # Convert dataset to numpy, then to torch tensor if applicable
+                arr = v[()]
+                if arr.dtype == object or arr.ndim == 0:
+                    return _decode_h5_text_value(arr)
+                return torch.from_numpy(arr)
+            elif isinstance(v, h5py.Group):
+                # Recursively convert group to dict
+                return convert_group(v)
+            elif isinstance(v, (int, float, str, bool)):
+                return v
+            else:
+                return v
+
+        def convert_group(grp: h5py.Group) -> dict[str, Any]:
+            out = {}
+            # Copy attributes
+            for k, v in grp.attrs.items():
+                out[k] = _decode_h5_text_value(v)
+            # Copy datasets/groups
+            for k, v in grp.items():
+                out[k] = convert_value(v, key_name=k)
+            return out
+
+        if (
+            active_slice is not None
+            and not skip_scene
+            and "first_img" not in f
+            and "imgseq" in f
+            and "imgseq" not in _SKIP_H5_TOP_LEVEL_KEYS
+        ):
+            result["first_img"] = torch.from_numpy(f["imgseq"][0])
+
         for key in f.keys():
             if key in _SKIP_H5_TOP_LEVEL_KEYS:
                 continue
             if skip_scene and key in {"first_img", "xyzmap", "K_depth"}:
                 continue
-            result[key] = convert_value(f[key])
+            if skip_recomputed_cam_vel and key in {"cam_angvel", "cam_tvel"}:
+                continue
+            result[key] = convert_value(f[key], key_name=key)
         # Copy top-level attributes
         for key in f.attrs.keys():
             result[key] = _decode_h5_text_value(f.attrs[key])
+
+        if active_slice is not None:
+            result["length"] = int(active_slice[1] - active_slice[0])
+            result["_h5_window_sliced"] = True
 
         # Preserve K's image dimensions even when static RGB is skipped or
         # replaced by a resized sliding-scene sidecar. Reads shape only.
@@ -190,10 +244,15 @@ def load_h5(path: Path, *, skip_scene: bool = False) -> dict[str, Any]:
     return result
 
 
-def load_data(path: Path, *, skip_scene: bool = False) -> dict[str, Any]:
+def load_data(
+    path: Path,
+    *,
+    skip_scene: bool = False,
+    window_slice: tuple[int, int, int] | None = None,
+) -> dict[str, Any]:
     """Load data from .pt or .h5 file."""
     if path.suffix == ".h5":
-        return load_h5(path, skip_scene=True) if skip_scene else load_h5(path)
+        return load_h5(path, skip_scene=skip_scene, window_slice=window_slice)
     sample = load_pt(path)
     sample["camera_image_hw"] = camera_image_hw(sample)
     if skip_scene:
@@ -256,6 +315,7 @@ def load_external_visual_sidecar(
     path: Path,
     *,
     include_f_imgseq: bool = True,
+    slice_bounds_fn=None,
 ) -> dict[str, Any]:
     """Load only conditioning tensors from a compact HDF5 sidecar."""
     if path.suffix != ".h5":
@@ -265,17 +325,48 @@ def load_external_visual_sidecar(
 
     result: dict[str, Any] = {}
     with h5py.File(path, "r") as h5_file:
+        slice_start: int | None = None
+        slice_end: int | None = None
+        external_length: int | None = None
+        if slice_bounds_fn is not None:
+            ref_key = "f_imgseq" if (include_f_imgseq and "f_imgseq" in h5_file) else (
+                "bbx_xys" if "bbx_xys" in h5_file else None
+            )
+            if ref_key is not None:
+                ref_ds = h5_file[ref_key]
+                valid_ref = (
+                    (ref_key == "f_imgseq" and ref_ds.ndim == 3 and tuple(ref_ds.shape[1:]) == (2, 1024))
+                    or (ref_key == "bbx_xys" and ref_ds.ndim == 3 and tuple(ref_ds.shape[1:]) == (2, 3))
+                )
+                if valid_ref:
+                    external_length = int(ref_ds.shape[0])
+                    slice_start, slice_end = slice_bounds_fn(external_length)
+
+        def read_ds(ds) -> torch.Tensor:
+            if (
+                slice_start is not None
+                and slice_end is not None
+                and external_length is not None
+                and ds.ndim > 0
+                and int(ds.shape[0]) == external_length
+                and (slice_start != 0 or slice_end != external_length)
+            ):
+                return torch.from_numpy(ds[slice_start:slice_end])
+            return torch.from_numpy(ds[...])
+
         tensor_keys = ("f_imgseq", "bbx_xys") if include_f_imgseq else ("bbx_xys",)
         for key in tensor_keys:
             if key in h5_file:
-                result[key] = torch.from_numpy(h5_file[key][...])
+                result[key] = read_ds(h5_file[key])
         sidecar_mask: dict[str, torch.Tensor] = {}
         for name in ("has_bbx_mask", "has_f_imgseq_mask"):
             key = f"mask/{name}"
             if key in h5_file:
-                sidecar_mask[name] = torch.from_numpy(h5_file[key][...])
+                sidecar_mask[name] = read_ds(h5_file[key])
         result["mask"] = sidecar_mask
-        if "length" in h5_file.attrs:
+        if slice_start is not None and slice_end is not None:
+            result["length"] = int(slice_end - slice_start)
+        elif "length" in h5_file.attrs:
             result["length"] = int(h5_file.attrs["length"])
         for key in ("cache_key", "join_key"):
             if key in h5_file.attrs:

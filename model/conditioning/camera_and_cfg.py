@@ -109,17 +109,17 @@ def build_cfg_uncond_exists(
     return result
 
 
-def camera_relative_c0_condition(T_w2c_raw, *, force_fp32=True):
+def camera_relative_c0_condition(T_w2c_raw, *, force_fp32=True, return_det=False):
     """Return per-frame Ci-to-C0 rotation-6D, translation, and validity."""
     if not force_fp32:
-        return _camera_relative_c0_condition_impl(T_w2c_raw)
+        return _camera_relative_c0_condition_impl(T_w2c_raw, return_det=return_det)
     # Lightning autocasts the entire training step. Casting inputs to float
     # alone does not protect matmul/einsum from BF16 rounding of camera poses.
     with torch.autocast(device_type=T_w2c_raw.device.type, enabled=False):
-        return _camera_relative_c0_condition_impl(T_w2c_raw.float())
+        return _camera_relative_c0_condition_impl(T_w2c_raw.float(), return_det=return_det)
 
 
-def _camera_relative_c0_condition_impl(T_w2c_raw):
+def _camera_relative_c0_condition_impl(T_w2c_raw, *, return_det=False):
     if T_w2c_raw.ndim != 4 or T_w2c_raw.shape[-2:] != (4, 4):
         raise ValueError(
             "Expected T_w2c_raw shape (B,L,4,4), got "
@@ -153,6 +153,8 @@ def _camera_relative_c0_condition_impl(T_w2c_raw):
         t_c0_from_ci,
         torch.zeros_like(t_c0_from_ci),
     )
+    if return_det:
+        return rotation_6d, translation, valid, det
     return rotation_6d, translation, valid
 
 

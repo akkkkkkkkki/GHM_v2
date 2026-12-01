@@ -87,10 +87,7 @@ def _sanitize_memory_key_padding_mask(
     # If every memory token is masked for a sample, attention logits become all
     # -inf and softmax produces NaNs. Keep zero tokens but disable the mask.
     fully_masked = key_padding_mask.all(dim=1)
-    if fully_masked.any():
-        key_padding_mask = key_padding_mask.clone()
-        key_padding_mask[fully_masked] = False
-    return key_padding_mask
+    return key_padding_mask & ~fully_masked[:, None]
 
 
 def _build_local_attention_mask(
@@ -749,9 +746,9 @@ class HandDenoiser(nn.Module):
                 )
                 coord_key_padding_mask = ~coord_valid_mask
                 no_valid_coord = ~coord_valid_mask.any(dim=1)
-                if no_valid_coord.any():
-                    coord_key_padding_mask = coord_key_padding_mask.clone()
-                    coord_key_padding_mask[no_valid_coord, 0] = False
+                coord_key_padding_mask[:, 0] = (
+                    coord_key_padding_mask[:, 0] & ~no_valid_coord
+                )
                 text_tokens = torch.cat([text_tokens, coord_token], dim=1)
                 text_key_padding_mask = torch.cat(
                     [text_key_padding_mask, coord_key_padding_mask],

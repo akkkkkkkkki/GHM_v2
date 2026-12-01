@@ -586,8 +586,9 @@ class ObservationPrepMixin:
                 f"for batch size {orig_mask.shape[0]}"
             )
 
+        lengths_cpu = lengths.detach().cpu().tolist()
         for batch_idx in range(orig_mask.shape[0]):
-            valid_length = min(max(int(lengths[batch_idx].item()), 0), sequence_length)
+            valid_length = min(max(int(lengths_cpu[batch_idx]), 0), sequence_length)
             if valid_length == 0 or torch.rand((), device=orig_mask.device) >= drop_prob:
                 continue
 
@@ -675,10 +676,14 @@ class ObservationPrepMixin:
                     f"for batch size {batch_size}"
                 )
 
+        eligible_cpu = eligible_mask.detach().cpu().tolist()
+        if not any(eligible_cpu):
+            return keep_mask
+        lengths_cpu = lengths.detach().cpu().tolist()
         for batch_idx in range(batch_size):
-            valid_length = min(max(int(lengths[batch_idx].item()), 0), sequence_length)
+            valid_length = min(max(int(lengths_cpu[batch_idx]), 0), sequence_length)
             if (
-                not bool(eligible_mask[batch_idx])
+                not bool(eligible_cpu[batch_idx])
                 or valid_length == 0
                 or torch.rand((), device=orig_mask.device) >= drop_prob
             ):

@@ -516,6 +516,8 @@ class HandDataset(Dataset):
         self,
         sample: dict[str, Any],
         sample_path: Path,
+        *,
+        window_bounds: tuple[int, int, int] | None = None,
     ) -> bool:
         # Offline datasets consume their cached f_imgseq and do not need image
         # paths.  Some legacy HDF5 packages store image_paths as a JSON string
@@ -533,6 +535,10 @@ class HandDataset(Dataset):
         if not online_image_paths_enabled:
             sample.pop("image_paths", None)
             return False
+
+        expected_full_len = int(window_bounds[2]) if window_bounds is not None else int(sample["length"])
+        w_start = int(window_bounds[0]) if window_bounds is not None else None
+        w_end = int(window_bounds[1]) if window_bounds is not None else None
 
         meta = sample.get("meta", {})
         dataset_dir = str(
@@ -585,23 +591,33 @@ class HandDataset(Dataset):
                                 f"Full-image cache manifest has no image_paths: "
                                 f"{cache_manifest}"
                             )
-                        cached_paths = [
-                            str(_decode_h5_text_value(value))
-                            for value in h5_file["image_paths"][...]
-                        ]
-                        source_sizes = np.asarray(
-                            h5_file["source_image_sizes"], dtype=np.float32
-                        )
-                    seq_len = int(sample["length"])
-                    if len(cached_paths) != seq_len or source_sizes.shape != (
-                        seq_len,
-                        2,
-                    ):
-                        raise ValueError(
-                            "Full-image cache length mismatch for "
-                            f"{sample_path}: paths={len(cached_paths)}, "
-                            f"sizes={source_sizes.shape}, length={seq_len}"
-                        )
+                        raw_paths_ds = h5_file["image_paths"]
+                        raw_sizes_ds = h5_file["source_image_sizes"]
+                        if (
+                            int(raw_paths_ds.shape[0]) != expected_full_len
+                            or tuple(raw_sizes_ds.shape) != (expected_full_len, 2)
+                        ):
+                            raise ValueError(
+                                "Full-image cache length mismatch for "
+                                f"{sample_path}: paths={int(raw_paths_ds.shape[0])}, "
+                                f"sizes={tuple(raw_sizes_ds.shape)}, length={expected_full_len}"
+                            )
+                        if w_start is not None and w_end is not None:
+                            cached_paths = [
+                                str(_decode_h5_text_value(value))
+                                for value in raw_paths_ds[w_start:w_end]
+                            ]
+                            source_sizes = np.asarray(
+                                raw_sizes_ds[w_start:w_end], dtype=np.float32
+                            )
+                        else:
+                            cached_paths = [
+                                str(_decode_h5_text_value(value))
+                                for value in raw_paths_ds[...]
+                            ]
+                            source_sizes = np.asarray(
+                                raw_sizes_ds[...], dtype=np.float32
+                            )
                     sample["image_paths"] = cached_paths
                     sample["fullimg_source_image_sizes"] = torch.from_numpy(
                         source_sizes
@@ -639,7 +655,7 @@ class HandDataset(Dataset):
                     f"in {sample_path}"
                 )
             image_paths = [str(_decode_h5_text_value(path)) for path in embedded_paths]
-            seq_len = int(sample["length"])
+            seq_len = expected_full_len
             if len(image_paths) != seq_len:
                 def metadata_int(name: str) -> int | None:
                     value = sample.get(name)
@@ -665,6 +681,8 @@ class HandDataset(Dataset):
                         f"window=[{window_start}, {window_end})"
                     )
                 image_paths = image_paths[window_start:window_end]
+            if w_start is not None and w_end is not None:
+                image_paths = list(image_paths[w_start:w_end])
             sample["image_paths"] = image_paths
             sample["online_hamer_dataset"] = dataset_dir
             sample["online_hamer_ego_h5"] = str(
@@ -674,6 +692,9 @@ class HandDataset(Dataset):
 
         if self.ego_img_root is None and self.direct_rgb_root is None:
             return False
+        saved_length = sample.get("length")
+        if window_bounds is not None:
+            sample["length"] = expected_full_len
         try:
             image_paths, dataset_dir, ego_h5_path = resolve_sample_image_paths(
                 sample_path=sample_path,
@@ -685,6 +706,8 @@ class HandDataset(Dataset):
                 egodex_test_video_root=self.egodex_test_video_root,
             )
         except (FileNotFoundError, KeyError, ValueError, IndexError, RuntimeError) as exc:
+            if window_bounds is not None:
+                sample["length"] = saved_length
             if self.mark_missing_image_paths_in_mask:
                 seq_len = int(sample["length"])
                 sample["image_paths"] = [""] * seq_len
@@ -701,6 +724,14 @@ class HandDataset(Dataset):
             if self.online_image_paths_required:
                 raise
             return False
+        if window_bounds is not None:
+            sample["length"] = saved_length
+            if len(image_paths) != expected_full_len:
+                raise ValueError(
+                    "Sliding-window image paths are not aligned with the base sequence: "
+                    f"expected={expected_full_len}, got={len(image_paths)}"
+                )
+            image_paths = list(image_paths[w_start:w_end])
 
         sample["image_paths"] = image_paths
         sample["online_hamer_dataset"] = dataset_dir
@@ -836,6 +867,7 @@ class HandDataset(Dataset):
         external_root: Path | None = None,
         external_required: bool | None = None,
         require_bbox: bool = False,
+        window_bounds: tuple[int, int, int] | None = None,
     ) -> bool:
         index = (
             self.external_imgseq_index
@@ -870,7 +902,33 @@ class HandDataset(Dataset):
                 )
             return False
 
-        imgseq_data = load_external_visual_sidecar(imgseq_path)
+        seq_len = int(sample["length"])
+
+        def _resolve_sidecar_bounds(ext_len: int) -> tuple[int, int]:
+            if window_bounds is not None:
+                w_start, w_end, w_source_len = window_bounds
+                if ext_len == w_source_len:
+                    return w_start, w_end
+                base_start, _ = external_sidecar_window_bounds(
+                    sample,
+                    external_length=ext_len,
+                    sample_length=w_source_len,
+                    key=key,
+                    path=imgseq_path,
+                )
+                return base_start + w_start, base_start + w_end
+            return external_sidecar_window_bounds(
+                sample,
+                external_length=ext_len,
+                sample_length=seq_len,
+                key=key,
+                path=imgseq_path,
+            )
+
+        imgseq_data = load_external_visual_sidecar(
+            imgseq_path,
+            slice_bounds_fn=_resolve_sidecar_bounds,
+        )
         f_imgseq = imgseq_data.get("f_imgseq")
         if not torch.is_tensor(f_imgseq) or f_imgseq.ndim != 3 or tuple(f_imgseq.shape[1:]) != (2, 1024):
             raise RuntimeError(
@@ -878,23 +936,17 @@ class HandDataset(Dataset):
                 f"{type(f_imgseq)} {getattr(f_imgseq, 'shape', None)}"
             )
 
-        seq_len = int(sample["length"])
         external_length = int(f_imgseq.shape[0])
-        start, end = external_sidecar_window_bounds(
-            sample,
-            external_length=external_length,
-            sample_length=seq_len,
-            key=key,
-            path=imgseq_path,
-        )
-        if start != 0 or end != external_length:
-            imgseq_data = slice_external_visual_sidecar(
-                imgseq_data,
-                start,
-                end,
-                external_length,
-            )
-            f_imgseq = imgseq_data["f_imgseq"]
+        if external_length != seq_len:
+            start, end = _resolve_sidecar_bounds(external_length)
+            if start != 0 or end != external_length:
+                imgseq_data = slice_external_visual_sidecar(
+                    imgseq_data,
+                    start,
+                    end,
+                    external_length,
+                )
+                f_imgseq = imgseq_data["f_imgseq"]
 
         f_imgseq = f_imgseq.detach().cpu().to(dtype=torch.float32)
         sample["f_imgseq"] = f_imgseq
@@ -977,6 +1029,8 @@ class HandDataset(Dataset):
         self,
         sample: dict[str, Any],
         key: str,
+        *,
+        window_bounds: tuple[int, int, int] | None = None,
     ) -> bool:
         key_candidates = external_imgseq_key_candidates(sample, key)
         scene_path = next(
@@ -988,6 +1042,7 @@ class HandDataset(Dataset):
             None,
         )
         seq_len = int(sample["length"])
+        expected_full_len = int(window_bounds[2]) if window_bounds is not None else seq_len
         if scene_path is None:
             if self.external_scene_required:
                 raise KeyError(
@@ -1001,19 +1056,21 @@ class HandDataset(Dataset):
 
         scene = load_external_scene_sidecar(scene_path)
         external_length = int(scene.get("length", -1))
-        if external_length != seq_len:
+        if external_length != expected_full_len:
             raise RuntimeError(
                 f"External scene length mismatch for key={key}: "
-                f"package={seq_len}, sidecar={external_length}, path={scene_path}"
+                f"package={expected_full_len}, sidecar={external_length}, path={scene_path}"
             )
         scene_mask = scene.get("has_scene_mask")
         if not torch.is_tensor(scene_mask):
-            scene_mask = torch.ones(seq_len, dtype=torch.bool)
-        if tuple(scene_mask.shape) != (seq_len,):
+            scene_mask = torch.ones(expected_full_len, dtype=torch.bool)
+        if tuple(scene_mask.shape) != (expected_full_len,):
             raise RuntimeError(
                 f"Invalid external has_scene_mask shape in {scene_path}: "
                 f"{tuple(scene_mask.shape)}"
             )
+        if window_bounds is not None:
+            scene_mask = scene_mask[window_bounds[0] : window_bounds[1]].contiguous()
         sample["first_img"] = scene["first_img"]
         sample["xyzmap"] = scene["xyzmap"]
         sample["K_depth"] = scene["K_depth"]
@@ -1027,6 +1084,8 @@ class HandDataset(Dataset):
         self,
         sample: dict[str, Any],
         key: str,
+        *,
+        window_bounds: tuple[int, int, int] | None = None,
     ) -> VisualConditionChoice:
         choice = self._select_visual_condition_choice()
         if choice.source_type == "sidecar":
@@ -1037,6 +1096,7 @@ class HandDataset(Dataset):
                 external_root=choice.external_root,
                 external_required=choice.external_required,
                 require_bbox=True,
+                window_bounds=window_bounds,
             )
             if not attached:
                 raise RuntimeError(
@@ -1069,13 +1129,27 @@ class HandDataset(Dataset):
                             f"{sample['external_imgseq_path']}"
                         )
                     external_length = int(h5_file["kp2d"].shape[0])
-                    start, end = external_sidecar_window_bounds(
-                        sample,
-                        external_length=external_length,
-                        sample_length=int(sample["length"]),
-                        key=key,
-                        path=kp2d_path,
-                    )
+                    if window_bounds is not None:
+                        w_start, w_end, w_source_len = window_bounds
+                        if external_length == w_source_len:
+                            start, end = w_start, w_end
+                        else:
+                            base_start, _ = external_sidecar_window_bounds(
+                                sample,
+                                external_length=external_length,
+                                sample_length=w_source_len,
+                                key=key,
+                                path=kp2d_path,
+                            )
+                            start, end = base_start + w_start, base_start + w_end
+                    else:
+                        start, end = external_sidecar_window_bounds(
+                            sample,
+                            external_length=external_length,
+                            sample_length=int(sample["length"]),
+                            key=key,
+                            path=kp2d_path,
+                        )
                     kp2d = torch.from_numpy(h5_file["kp2d"][start:end])
                 if tuple(kp2d.shape) != (int(sample["length"]), 2, 21, 3):
                     raise ValueError(f"Unexpected HaMeR kp2d shape in {kp2d_path}: {tuple(kp2d.shape)}")
@@ -1558,14 +1632,40 @@ class HandDataset(Dataset):
         self._recompute_camera_motion(sample)
 
     def __getitem__(self, index: int) -> dict[str, Any]:
+        sample, _ = self._load_item_impl(index, window_bounds=None)
+        return sample
+
+    def _load_window_item(
+        self,
+        file_index: int,
+        start: int,
+        end: int,
+        source_length: int,
+    ) -> tuple[dict[str, Any], bool]:
+        return self._load_item_impl(
+            file_index,
+            window_bounds=(int(start), int(end), int(source_length)),
+        )
+
+    def _load_item_impl(
+        self,
+        index: int,
+        *,
+        window_bounds: tuple[int, int, int] | None = None,
+    ) -> tuple[dict[str, Any], bool]:
         timing_enabled = _DEBUG_TIMING
         t0 = time.perf_counter() if timing_enabled else 0.0
         epoch_slots = getattr(self, "random_tail_epoch_slots", None)
         epoch_slot = None if epoch_slots is None else epoch_slots[int(index)]
         file_index = int(index) if epoch_slot is None else epoch_slot.file_index
         sample_path = self.files[file_index]
-        sample = (load_data(sample_path, skip_scene=True)
-                  if getattr(self, "skip_static_scene", False) else load_data(sample_path))
+        sample = load_data(
+            sample_path,
+            skip_scene=bool(getattr(self, "skip_static_scene", False)),
+            window_slice=window_bounds,
+        )
+        was_window_sliced = bool(sample.pop("_h5_window_sliced", False))
+        active_window_bounds = window_bounds if was_window_sliced else None
         t_load = time.perf_counter() if timing_enabled else 0.0
         mask = sample.setdefault("mask", {})
         sample["source_file"] = str(sample_path)
@@ -1576,7 +1676,11 @@ class HandDataset(Dataset):
             sample["random_tail_start_min"] = epoch_slot.start_min
             sample["random_tail_start_max"] = epoch_slot.start_max
 
-        self._attach_online_image_paths(sample, sample_path)
+        self._attach_online_image_paths(
+            sample,
+            sample_path,
+            window_bounds=active_window_bounds,
+        )
 
         if (not getattr(self, "skip_static_scene", False)
                 and "first_img" not in sample and "imgseq" in sample):
@@ -1604,6 +1708,7 @@ class HandDataset(Dataset):
             self._apply_visual_condition_choice(
                 sample,
                 str(sample["join_key"]),
+                window_bounds=active_window_bounds,
             )
         elif self.external_imgseq_root is not None and (
             self.external_imgseq_mode == "override" or "f_imgseq" not in sample
@@ -1614,13 +1719,18 @@ class HandDataset(Dataset):
             self._attach_external_imgseq_features(
                 sample,
                 str(sample["join_key"]),
+                window_bounds=active_window_bounds,
             )
 
         if self.external_scene_root is not None:
             if key is None:
                 key = package_join_key(sample)
                 sample["join_key"] = key
-            self._attach_external_scene(sample, str(key))
+            self._attach_external_scene(
+                sample,
+                str(key),
+                window_bounds=active_window_bounds,
+            )
 
         if "f_imgseq" not in sample:
             if self.online_hamer_enabled:
@@ -1727,7 +1837,7 @@ class HandDataset(Dataset):
                     ),
                     flush=True,
                 )
-        return sample
+        return sample, was_window_sliced
 
     def image_paths_for_index(self, index: int) -> list[str]:
         """Resolve only the frame locators needed by offline DINO caching.

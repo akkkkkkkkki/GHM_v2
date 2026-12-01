@@ -397,9 +397,12 @@ def main() -> None:
         refresh_rate=max(int(cfg.logging.get("progress_refresh_rate", 1)), 1)
     )
     epoch_progress_cb = EpochProgressPrinter()
-    memory_cleanup_cb = MemoryCleanupCallback(cleanup_interval=1)
+    callbacks = [progress_cb, epoch_progress_cb]
+    memory_cleanup_interval = int(cfg.runtime.get("memory_cleanup_interval", 0) or 0)
+    if memory_cleanup_interval > 0:
+        callbacks.append(MemoryCleanupCallback(cleanup_interval=memory_cleanup_interval))
     timing_cb = TimingCallback()
-    callbacks = [progress_cb, epoch_progress_cb, memory_cleanup_cb, timing_cb]
+    callbacks.append(timing_cb)
     if reconstruction_eval_enabled:
         if val_loader is None:
             raise ValueError("Reconstruction checkpoint selection requires a validation loader")

@@ -833,12 +833,20 @@ class DiagnosticsMixin:
             return
 
         self._loss_monitor_batch_idx = batch_idx
+        target_names = []
+        target_tensors = []
         for loss_name in self.loss_monitor_targets:
             value = outputs_mode.get(loss_name)
             if value is None or not torch.is_tensor(value) or value.ndim != 0:
                 continue
-
-            current = float(value.detach().item())
+            target_names.append(loss_name)
+            target_tensors.append(value.detach().float())
+        if not target_tensors:
+            return
+        # Transfer all monitored scalar losses in a single GPU->CPU sync per mode.
+        target_values = torch.stack(target_tensors).cpu().tolist()
+        for loss_name, current in zip(target_names, target_values):
+            current = float(current)
             history_key = f"{mode}/{loss_name}"
             history = self._loss_monitor_history[history_key]
 

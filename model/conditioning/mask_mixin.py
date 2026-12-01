@@ -411,10 +411,6 @@ class ConditionMaskMixin:
                         & text_wrist_scene[:, None, None],
                         generation_source,
                     )
-                    if bool(scene_only.any()):
-                        # This assertion documents the intended state and
-                        # catches future masking changes that re-enable text.
-                        assert not bool(has_text[scene_only].any())
                 condition_mask["generation_cfg_state"] = state_ids
 
         # Inference: task-specific masking

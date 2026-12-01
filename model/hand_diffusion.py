@@ -325,10 +325,10 @@ class HandDiffusion(nn.Module):
         return value.reshape(B, -1).all(dim=1)
 
     @staticmethod
-    def _sample_level_dataset_mask(inputs, B, device, dataset_ids):
+    def _sample_level_dataset_mask_values(inputs, B, dataset_ids):
         metadata = inputs.get("meta")
         if not isinstance(metadata, (list, tuple)) or len(metadata) != B:
-            return torch.zeros(B, dtype=torch.bool, device=device)
+            return None
 
         normalized_ids = {str(dataset_id).strip().lower() for dataset_id in dataset_ids}
         matches = []
@@ -337,26 +337,41 @@ class HandDiffusion(nn.Module):
             if isinstance(dataset_id, bytes):
                 dataset_id = dataset_id.decode("utf-8")
             matches.append(str(dataset_id).strip().lower() in normalized_ids)
+        return matches
+
+    @classmethod
+    def _sample_level_dataset_mask(cls, inputs, B, device, dataset_ids):
+        matches = cls._sample_level_dataset_mask_values(inputs, B, dataset_ids)
+        if matches is None:
+            return torch.zeros(B, dtype=torch.bool, device=device)
         return torch.tensor(matches, dtype=torch.bool, device=device)
 
-    def _forced_regression_xstart_mask(self, inputs, B, device):
-        """Select joint-only EgoDex/SHOW3D samples whose noisy input uses regression x0."""
+    def _forced_regression_xstart_mask_with_any(self, inputs, B, device):
+        """Select joint-only EgoDex/SHOW3D samples and report whether any exist without GPU sync."""
         mask_dict = inputs.get("mask", {})
         if not isinstance(mask_dict, dict):
-            return torch.zeros(B, dtype=torch.bool, device=device)
+            return torch.zeros(B, dtype=torch.bool, device=device), False
+        matches = self._sample_level_dataset_mask_values(
+            inputs,
+            B,
+            REGRESSION_XSTART_DATASETS,
+        )
+        if not matches or not any(matches):
+            return torch.zeros(B, dtype=torch.bool, device=device), False
+        dataset_mask = torch.tensor(matches, dtype=torch.bool, device=device)
         has_joint3d = self._sample_level_bool_mask(
             mask_dict, "has_joint3d", B, device, False
         )
         has_mano = self._sample_level_bool_mask(
             mask_dict, "has_mano", B, device, True
         )
-        dataset_mask = self._sample_level_dataset_mask(
-            inputs,
-            B,
-            device,
-            REGRESSION_XSTART_DATASETS,
-        )
-        return dataset_mask & has_joint3d & ~has_mano
+        forced_mask = dataset_mask & has_joint3d & ~has_mano
+        return forced_mask, bool(forced_mask.any().item())
+
+    def _forced_regression_xstart_mask(self, inputs, B, device):
+        """Select joint-only EgoDex/SHOW3D samples whose noisy input uses regression x0."""
+        forced_mask, _ = self._forced_regression_xstart_mask_with_any(inputs, B, device)
+        return forced_mask
 
     def _build_xstart_anchor(self, inputs, motion, t, deterministic):
         cfg = self.args.get("diffusion_xstart_mix", {})
@@ -369,7 +384,9 @@ class HandDiffusion(nn.Module):
             if not bool(has_mano.all()) or bool(only_2d.any()):
                 raise ValueError("B requires genuine MANO ground truth")
             return motion, torch.zeros(B, dtype=torch.bool, device=device)
-        forced_mask = self._forced_regression_xstart_mask(inputs, B, device)
+        forced_mask, has_any_forced = self._forced_regression_xstart_mask_with_any(
+            inputs, B, device
+        )
         source_mask = forced_mask.clone()
 
         regression_outputs = inputs.get("regression_outputs")
@@ -377,7 +394,7 @@ class HandDiffusion(nn.Module):
         reg_anchor = model_output.get("pred_x_start")
         valid_reg_anchor = reg_anchor is not None and reg_anchor.shape == motion.shape
 
-        if forced_mask.any() and not valid_reg_anchor:
+        if has_any_forced and not valid_reg_anchor:
             forced_datasets = sorted(
                 {
                     str(sample_meta.get("dataset_id", "")).strip().lower()
@@ -394,7 +411,7 @@ class HandDiffusion(nn.Module):
         # This only changes the forward-diffusion input.  `motion`, `target_x`,
         # and `target_x_mask` remain untouched and continue to define losses.
         anchor = gt_anchor
-        if forced_mask.any():
+        if has_any_forced:
             anchor = torch.where(
                 forced_mask[:, None, None],
                 reg_anchor.detach(),
@@ -421,9 +438,6 @@ class HandDiffusion(nn.Module):
             sampled_mix_mask = sampled_mix_mask & ~self._sample_level_2d_only_mask(
                 inputs, B, device
             )
-
-        if not sampled_mix_mask.any():
-            return anchor, source_mask
 
         if cfg.get("detach", True):
             reg_anchor = reg_anchor.detach()
@@ -603,6 +617,21 @@ class HandDiffusion(nn.Module):
                     )
             go_teacher_pred_x_start = teacher_out["pred_x_start"].detach()
 
+        unit_sample_weights = bool(
+            mode != "diffusion"
+            or (
+                (
+                    deterministic
+                    or noise_curriculum_active
+                    or "_low_noise_b_timesteps" in inputs
+                    or getattr(self.model_cfg.diffusion, "schedule_sampler_type", "") == "uniform"
+                )
+                and (
+                    deterministic
+                    or not self.args.get("diffusion_t_loss_weight", {}).get("enabled", False)
+                )
+            )
+        )
         # Prepare output
         output = {
             "target_x_start": x_start,
@@ -614,6 +643,7 @@ class HandDiffusion(nn.Module):
             # losses. t=0 is clean and t_ratio=1 is the noisiest endpoint.
             "t_ratio": t.float() / float(max(diffusion.num_timesteps - 1, 1)),
             "t_weights": t_weights,
+            "_unit_sample_weights": unit_sample_weights,
             "loss_t_weights": loss_t_weights,
             "loss_t_weight_mean": loss_t_weights.mean(),
             "t_mean": t.float().mean(),

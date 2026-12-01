@@ -30,6 +30,7 @@ from model.losses.common import _get_dataset_sample_mask
 from model.losses.common import _get_image_hand_mask
 from model.losses.common import _get_j2d_supervision_sample_mask
 from model.losses.common import _get_jointgt_sample_mask
+from model.losses.common import _get_jointgt_sample_mask_with_any
 from model.losses.common import _get_jointgt_valid_mask
 from model.losses.common import _get_mano_sample_mask
 from model.losses.common import _get_safe_bbx_xys
@@ -56,6 +57,7 @@ from model.losses.consistency import _adjacent_pair_mask
 from model.losses.consistency import _anchor_count_stats
 from model.losses.consistency import _camera_c0_to_ci_transform
 from model.losses.consistency import _camera_to_world_transform
+from model.losses.consistency import _cached_raw_extrinsic_frame_valid
 from model.losses.consistency import _compute_gv0_root_params_from_pred
 from model.losses.consistency import _delta_global_orient_c0_chordal_terms
 from model.losses.consistency import _delta_global_orient_prev_chordal_terms
@@ -122,23 +124,20 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
     if pred_cam is not None:
         pred_cam_safe = _get_safe_pred_cam(pred_cam)
 
-        # s_penalty_weight = float(_weight_value(weights, "pred_cam_s_penalty", 0.0))
-        # if s_penalty_weight > 0.0:
-        #     pred_s = pred_cam[..., 0]
-        #     s_min = 0.5
-        #     s_max = 20.0
-        #     s_penalty = F.relu(s_min - pred_s).square() + F.relu(pred_s - s_max).square()
-        #     s_penalty = _masked_mean(s_penalty, hand_mask_3d & bbx_mask)
-        #     extra_loss += s_penalty * s_penalty_weight
-        #     extra_loss_dict["pred_cam_s_penalty_loss"] = s_penalty
-
-        pred_mano_params_c = endecoder.get_mano_params_incam(
-            decode_dict,
-            pred_cam_safe,
-            safe_bbx_xys,
-            inputs["K_fullimg"],
-        )
-        outputs["pred_mano_params_c"] = pred_mano_params_c
+        existing_pred_mano = outputs.get("pred_mano_params_c")
+        if (
+            isinstance(existing_pred_mano, dict)
+            and existing_pred_mano.get("hand_pose") is decode_dict["hand_pose"]
+        ):
+            pred_mano_params_c = existing_pred_mano
+        else:
+            pred_mano_params_c = endecoder.get_mano_params_incam(
+                decode_dict,
+                pred_cam_safe,
+                safe_bbx_xys,
+                inputs["K_fullimg"],
+            )
+            outputs["pred_mano_params_c"] = pred_mano_params_c
     else:
         pred_mano_params_c = {
             "hand_pose": decode_dict["hand_pose"],
@@ -154,7 +153,7 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
     B = pred_c_j3d.shape[0]
     device = pred_c_j3d.device
     mano_sample_mask = _get_mano_sample_mask(inputs, B, device)
-    jointgt_sample_mask = _get_jointgt_sample_mask(inputs, B, device)
+    jointgt_sample_mask, has_any_jointgt = _get_jointgt_sample_mask_with_any(inputs, B, device)
     mano_sample_blh = mano_sample_mask[:, None, None]
     jointgt_sample_blh = jointgt_sample_mask[:, None, None]
 
@@ -204,6 +203,14 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
         & bbx_mask
     )
 
+    cached_extrinsic_frame_valid = None
+    if (go_c0_to_ci_weight > 0.0 or transl_c0_to_ci_weight > 0.0) and "T_w2c_raw" in inputs:
+        cached_extrinsic_frame_valid = _cached_raw_extrinsic_frame_valid(
+            inputs,
+            inputs["T_w2c_raw"],
+            device,
+        )
+
     if go_c0_to_ci_weight > 0.0:
         go_timestep_sample_mask = _consistency_timestep_sample_mask(
             outputs,
@@ -250,6 +257,7 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
                 pred_delta_go,
                 teacher_go_ci,
                 inputs["T_w2c_raw"],
+                extrinsic_frame_valid=cached_extrinsic_frame_valid,
             )
             go_consistency_mask = (
                 _adjacent_pair_mask(teacher_base_mask)
@@ -339,6 +347,7 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
                 decode_dict["betas"],
                 inputs["T_w2c_raw"],
                 endecoder,
+                extrinsic_frame_valid=cached_extrinsic_frame_valid,
             )
             extra_teacher_finite = torch.isfinite(
                 teacher_wrist_ci.detach()
@@ -467,13 +476,29 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
             transl_consistency_mask,
         )
 
-    gt_geom_c = endecoder.mano_forward(**inputs["mano_params_c"]) if "mano_params_c" in inputs else None
-    gt_geom_c = _override_hot3d_corrected_left_gt_geometry(
-        inputs,
-        gt_geom_c,
-        endecoder,
-        ppl.args,
-    )
+    if "mano_params_c" in inputs:
+        mano_c = inputs["mano_params_c"]
+        gt_geom_sig = (
+            mano_c["pose"].data_ptr(),
+            tuple(mano_c["pose"].shape),
+            mano_c["pose"].device,
+            torch.is_autocast_enabled(),
+        )
+        cached_gt_geom = inputs.get("_cached_gt_geom_c")
+        if cached_gt_geom is not None and cached_gt_geom[0] == gt_geom_sig:
+            gt_geom_c = cached_gt_geom[1]
+        else:
+            with torch.no_grad():
+                gt_geom_c = endecoder.mano_forward(**mano_c)
+                gt_geom_c = _override_hot3d_corrected_left_gt_geometry(
+                    inputs,
+                    gt_geom_c,
+                    endecoder,
+                    ppl.args,
+                )
+            inputs["_cached_gt_geom_c"] = (gt_geom_sig, gt_geom_c)
+    else:
+        gt_geom_c = None
     gt_c_j3d = torch.zeros_like(pred_c_j3d)
     gt_c_verts = None
     if gt_geom_c is not None:
@@ -485,7 +510,7 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
         )
         gt_c_verts = gt_geom_c["verts"].to(pred_c_verts)
 
-    if bool(jointgt_sample_mask.any().item()):
+    if has_any_jointgt:
         jointgt_c_j3d = inputs["joints_3d_c"].to(device=device, dtype=pred_c_j3d.dtype)
         if jointgt_c_j3d.shape != pred_c_j3d.shape:
             raise ValueError(
@@ -631,7 +656,7 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
             transl_c_sum = transl_c_sum + loss_sum
             transl_c_count = transl_c_count + loss_count
 
-        if bool(jointgt_sample_mask.any().item()):
+        if has_any_jointgt:
             pred_transl_c = endecoder.compute_transl_full_cam(
                 pred_cam_safe,
                 safe_bbx_xys,
@@ -696,7 +721,7 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
                 & (mano_target_transl_c[..., 2] > 0.05)
             )
 
-        if bool(jointgt_sample_mask.any().item()):
+        if has_any_jointgt:
             jointgt_target_transl_c = inputs["joints_3d_c"][..., 0, :].to(
                 device=pred_transl_c.device,
                 dtype=pred_transl_c.dtype,
@@ -754,7 +779,7 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
             & bbx_mask
             & j2d_sample_mask[:, None, None]
         )[..., None] & valid_mask
-        if bool(jointgt_sample_mask.any().item()):
+        if has_any_jointgt:
             joint_mask = joint_mask & (~jointgt_sample_mask[:, None, None, None] | jointgt_valid_mask)
 
         j2d_loss = F.smooth_l1_loss(pred_j2d_01, gt_j2d_01, reduction="none", beta=0.05)
