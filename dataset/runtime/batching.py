@@ -57,6 +57,8 @@ LIST_KEYS = {
     "online_hamer_ego_h5",
     "external_scene_h5",
     "visual_condition_source",
+    "bbx_xys_v6_1p5x_normalized",
+    "sidecar_bbx_applied_scale",
     "text_option_coord_state",
     "text_option_group_id",
     "coordinate_instance_ids",
@@ -169,11 +171,36 @@ def _resize_hwc_tensor(
     return resized.contiguous()
 
 
+def _resize_xyzmap_valid_hwc(
+    xyz_hwc: torch.Tensor,
+    size: tuple[int, int],
+    min_valid_z: float = 1e-4,
+) -> torch.Tensor:
+    if xyz_hwc.ndim != 3 or xyz_hwc.shape[-1] != 3:
+        raise ValueError(f"Expected HWC xyzmap with 3 channels, got {tuple(xyz_hwc.shape)}")
+    orig_dtype = xyz_hwc.dtype
+    chw = xyz_hwc.permute(2, 0, 1).unsqueeze(0).float()
+    valid = (
+        (chw[:, 2:3] > float(min_valid_z))
+        & torch.isfinite(chw).all(dim=1, keepdim=True)
+    ).float()
+    chw_clean = torch.where(valid > 0.5, chw, torch.zeros_like(chw))
+    xyz_area = F.interpolate(chw_clean, size=size, mode="area")
+    valid_area = F.interpolate(valid, size=size, mode="area")
+    out = torch.where(
+        valid_area > 1e-6,
+        xyz_area / valid_area.clamp(min=1e-6),
+        torch.zeros_like(xyz_area),
+    )
+    return out.squeeze(0).permute(1, 2, 0).to(dtype=orig_dtype).contiguous()
+
+
 def _build_scene_image_tensors(
     batch: list[dict[str, Any]],
     resize_short_side: int | None,
     patch_size: int,
-) -> tuple[torch.Tensor, torch.Tensor] | None:
+    xyz_valid_downsample: bool = False,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor] | None:
     if resize_short_side is None or resize_short_side <= 0:
         return None
     if not all(
@@ -187,6 +214,7 @@ def _build_scene_image_tensors(
 
     scene_imgs = []
     scene_xyzmaps = []
+    valid_hws = []
     for sample in batch:
         first_img = sample["first_img"]
         xyzmap = sample["xyzmap"]
@@ -202,11 +230,16 @@ def _build_scene_image_tensors(
             int(patch_size),
         )
         scene_imgs.append(_resize_hwc_tensor(first_img, resize_size, mode="bilinear"))
-        scene_xyzmaps.append(_resize_hwc_tensor(xyzmap, resize_size, mode="nearest"))
+        if xyz_valid_downsample:
+            scene_xyzmaps.append(_resize_xyzmap_valid_hwc(xyzmap, resize_size))
+        else:
+            scene_xyzmaps.append(_resize_hwc_tensor(xyzmap, resize_size, mode="nearest"))
+        valid_hws.append([int(resize_size[0]), int(resize_size[1])])
 
     return (
         _pad_spatial_tensor_list(scene_imgs),
         _pad_spatial_tensor_list(scene_xyzmaps),
+        torch.tensor(valid_hws, dtype=torch.long),
     )
 
 
@@ -308,6 +341,8 @@ def collate_padded_sequences(
     scene_patch_size: int = 14,
     keep_original_image_keys: bool = True,
     keep_original_xyzmap: bool = False,
+    scene_xyz_valid_downsample: bool = False,
+    scene_track_valid_hw: bool = False,
 ) -> dict[str, Any]:
     timing_start = time.perf_counter() if _DEBUG_TIMING else 0.0
     lengths = torch.tensor([int(sample["length"]) for sample in batch], dtype=torch.long)
@@ -343,13 +378,74 @@ def collate_padded_sequences(
             coord_masks.append(coord_mask)
         collated["coord_mask"] = _pad_sequence_tensors(coord_masks, padding_value=False)
 
+    if any("coord_xyz" in sample and torch.is_tensor(sample["coord_xyz"]) for sample in batch):
+        xyz_tensors = []
+        xyz_masks = []
+        for sample in batch:
+            raw_xyz = sample.get("coord_xyz")
+            if torch.is_tensor(raw_xyz):
+                t_xyz = raw_xyz.float()
+                if t_xyz.ndim == 1:
+                    t_xyz = t_xyz.view(1, 3)
+            else:
+                t_xyz = torch.zeros((0, 3), dtype=torch.float32)
+            xyz_tensors.append(t_xyz)
+            raw_m = sample.get("coord_xyz_mask")
+            if torch.is_tensor(raw_m):
+                xyz_masks.append(raw_m.to(dtype=torch.bool).reshape(-1))
+            else:
+                xyz_masks.append(torch.ones(t_xyz.shape[0], dtype=torch.bool))
+        collated["coord_xyz"] = _pad_sequence_tensors(xyz_tensors, padding_value=0)
+        collated["coord_xyz_mask"] = _pad_sequence_tensors(xyz_masks, padding_value=False)
+
+    if any(
+        "target_token_span_mask" in sample
+        and torch.is_tensor(sample["target_token_span_mask"])
+        for sample in batch
+    ):
+        span_masks = []
+        max_span_len = max(
+            (
+                int(sample["target_token_span_mask"].shape[-1])
+                for sample in batch
+                if torch.is_tensor(sample.get("target_token_span_mask"))
+                and sample["target_token_span_mask"].ndim == 2
+            ),
+            default=77,
+        )
+        for idx_s, sample in enumerate(batch):
+            sm = sample.get("target_token_span_mask")
+            if "coord_ratio" in collated:
+                n_slots = int(coord_tensors[idx_s].shape[0])
+            elif "coord_xyz" in collated:
+                n_slots = int(xyz_tensors[idx_s].shape[0])
+            elif torch.is_tensor(sm) and sm.ndim == 2:
+                n_slots = int(sm.shape[0])
+            else:
+                n_slots = 0
+            if torch.is_tensor(sm) and sm.ndim == 2 and sm.shape[0] == n_slots:
+                sm = sm.to(dtype=torch.bool)
+                if sm.shape[1] < max_span_len:
+                    sm = F.pad(sm, (0, max_span_len - sm.shape[1]), value=False)
+                elif sm.shape[1] > max_span_len:
+                    sm = sm[:, :max_span_len]
+            else:
+                sm = torch.zeros((n_slots, max_span_len), dtype=torch.bool)
+            span_masks.append(sm)
+        collated["target_token_span_mask"] = _pad_sequence_tensors(
+            span_masks, padding_value=False
+        )
+
     scene_tensors = _build_scene_image_tensors(
         batch,
         resize_short_side=scene_resize_short_side,
         patch_size=scene_patch_size,
+        xyz_valid_downsample=scene_xyz_valid_downsample,
     )
     if scene_tensors is not None:
-        collated["scene_first_img"], collated["scene_xyzmap"] = scene_tensors
+        collated["scene_first_img"], collated["scene_xyzmap"], scene_valid_hw = scene_tensors
+        if scene_track_valid_hw or scene_xyz_valid_downsample:
+            collated["scene_valid_hw"] = scene_valid_hw
 
     if keep_original_image_keys or scene_tensors is None or keep_original_xyzmap:
         image_keys = IMAGE_KEYS
@@ -395,6 +491,9 @@ def collate_padded_sequences(
             "length",
             "mode",
             "has_text",
+            "target_token_span_mask",
+            "coord_xyz",
+            "coord_xyz_mask",
         }:
             continue
         if torch.is_tensor(value) and all(key in sample and torch.is_tensor(sample[key]) for sample in batch):
@@ -484,6 +583,8 @@ def collate_by_length(
     scene_patch_size: int = 14,
     keep_original_image_keys: bool = True,
     keep_original_xyzmap: bool = False,
+    scene_xyz_valid_downsample: bool = False,
+    scene_track_valid_hw: bool = False,
 ) -> dict[str, Any]:
     return collate_padded_sequences(
         batch,
@@ -491,6 +592,8 @@ def collate_by_length(
         scene_patch_size=scene_patch_size,
         keep_original_image_keys=keep_original_image_keys,
         keep_original_xyzmap=keep_original_xyzmap,
+        scene_xyz_valid_downsample=scene_xyz_valid_downsample,
+        scene_track_valid_hw=scene_track_valid_hw,
     )
 
 
@@ -500,6 +603,8 @@ def collate_by_dataset_and_length(
     scene_patch_size: int = 14,
     keep_original_image_keys: bool = True,
     keep_original_xyzmap: bool = False,
+    scene_xyz_valid_downsample: bool = False,
+    scene_track_valid_hw: bool = False,
 ) -> dict[str, Any]:
     return collate_padded_sequences(
         batch,
@@ -507,6 +612,8 @@ def collate_by_dataset_and_length(
         scene_patch_size=scene_patch_size,
         keep_original_image_keys=keep_original_image_keys,
         keep_original_xyzmap=keep_original_xyzmap,
+        scene_xyz_valid_downsample=scene_xyz_valid_downsample,
+        scene_track_valid_hw=scene_track_valid_hw,
     )
 
 
@@ -721,27 +828,70 @@ def _collect_sequence_sample_infos(dataset) -> list[SequenceSampleInfo]:
 def _sample_sequence_infos_for_epoch(
     infos: list[SequenceSampleInfo],
     rng: random.Random,
+    *,
+    allow_sub_sequence_sample_rate: bool = False,
 ) -> list[SequenceSampleInfo]:
     """Sample each source sequence fairly while rotating windows by epoch."""
-    by_dataset_and_sequence: dict[
-        tuple[int, str], list[SequenceSampleInfo]
-    ] = defaultdict(list)
-    for info in infos:
-        by_dataset_and_sequence[(info.dataset_id, info.sequence_id)].append(info)
+    if not allow_sub_sequence_sample_rate:
+        by_dataset_and_sequence: dict[
+            tuple[int, str], list[SequenceSampleInfo]
+        ] = defaultdict(list)
+        for info in infos:
+            by_dataset_and_sequence[(info.dataset_id, info.sequence_id)].append(info)
 
-    selected: list[SequenceSampleInfo] = []
-    for sequence_infos in by_dataset_and_sequence.values():
-        rate = sequence_infos[0].epoch_sample_rate
+        selected: list[SequenceSampleInfo] = []
+        for sequence_infos in by_dataset_and_sequence.values():
+            rate = sequence_infos[0].epoch_sample_rate
+            if rate >= 1.0:
+                selected.extend(sequence_infos)
+                continue
+
+            sequence_infos = list(sequence_infos)
+            rng.shuffle(sequence_infos)
+            # Every original sequence remains represented. For EgoDex's usual 19
+            # stride-10 windows, rate=0.37 selects seven windows per epoch.
+            target_count = max(1, int(round(len(sequence_infos) * rate)))
+            selected.extend(sequence_infos[:target_count])
+        return selected
+
+    by_dataset: dict[int, dict[str, list[SequenceSampleInfo]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for info in infos:
+        by_dataset[info.dataset_id][info.sequence_id].append(info)
+
+    selected = []
+    for seq_map in by_dataset.values():
+        first_seq = next(iter(seq_map.values()))
+        rate = first_seq[0].epoch_sample_rate
         if rate >= 1.0:
-            selected.extend(sequence_infos)
+            for sequence_infos in seq_map.values():
+                selected.extend(sequence_infos)
             continue
 
-        sequence_infos = list(sequence_infos)
-        rng.shuffle(sequence_infos)
-        # Every original sequence remains represented. For EgoDex's usual 19
-        # stride-10 windows, rate=0.37 selects seven windows per epoch.
-        target_count = max(1, int(round(len(sequence_infos) * rate)))
-        selected.extend(sequence_infos[:target_count])
+        total_windows = sum(len(v) for v in seq_map.values())
+        target_total = max(1, int(round(total_windows * rate)))
+
+        # Allocate floor(len * rate) windows per sequence first, then distribute
+        # the exact remainder across epoch-shuffled sequences so even single-window
+        # pre-chunked sources (e.g. 120h5 recon120_ego_arctic) respect rate < 0.5.
+        seq_entries: list[tuple[float, float, list[SequenceSampleInfo], int]] = []
+        allocated = 0
+        for sequence_infos in seq_map.values():
+            shuffled = list(sequence_infos)
+            rng.shuffle(shuffled)
+            exact = len(shuffled) * rate
+            base_q = min(len(shuffled), int(math.floor(exact)))
+            frac = exact - base_q
+            allocated += base_q
+            seq_entries.append((frac, rng.random(), shuffled, base_q))
+
+        remainder = max(0, target_total - allocated)
+        seq_entries.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        for idx, (_, _, shuffled, base_q) in enumerate(seq_entries):
+            take = base_q + (1 if idx < remainder and base_q < len(shuffled) else 0)
+            if take > 0:
+                selected.extend(shuffled[:take])
     return selected
 
 
@@ -1047,6 +1197,7 @@ class SequenceDiverseBatchSampler(BatchSampler):
         rank: int | None = None,
         pad_to_divisible: bool = False,
         batch_count_multiple: int = 1,
+        allow_sub_sequence_sample_rate: bool = False,
     ) -> None:
         self.dataset = dataset
         self.batch_size = int(batch_size)
@@ -1059,6 +1210,7 @@ class SequenceDiverseBatchSampler(BatchSampler):
         )
         self.pad_to_divisible = bool(pad_to_divisible)
         self.batch_count_multiple = int(batch_count_multiple)
+        self.allow_sub_sequence_sample_rate = bool(allow_sub_sequence_sample_rate)
         if self.batch_count_multiple < 1:
             raise ValueError("batch_count_multiple must be positive")
         self._epoch = 0
@@ -1073,7 +1225,11 @@ class SequenceDiverseBatchSampler(BatchSampler):
             return self._batch_cache[1]
         rng = random.Random(self.seed + int(epoch))
         infos = _collect_sequence_sample_infos(self.dataset)
-        infos = _sample_sequence_infos_for_epoch(infos, rng)
+        infos = _sample_sequence_infos_for_epoch(
+            infos,
+            rng,
+            allow_sub_sequence_sample_rate=self.allow_sub_sequence_sample_rate,
+        )
         batches = _sequence_diverse_batches(
             infos=infos,
             batch_size=self.batch_size,

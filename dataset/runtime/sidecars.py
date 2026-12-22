@@ -39,6 +39,66 @@ class VisualConditionChoice:
     external_index: dict[str, Path] | None = None
     kp2d_root: Path | None = None
     kp2d_index: dict[str, Path] | None = None
+    bbx_scale_factor: float | None = None
+
+
+V6_CANONICAL_HAMER_RESCALE_FACTOR = 4.0 / 3.0
+
+
+def resolve_sidecar_bbx_scale_to_v6_1p5x(
+    imgseq_data: dict[str, Any],
+    *,
+    explicit_scale_factor: float | None = None,
+    normalize_to_v6_1p5x: bool = False,
+    path: Path | str | None = None,
+) -> float:
+    """Resolve multiplicative bbox-size scale converting sidecar ``bbx_xys`` to V6 ``1.5x`` convention.
+
+    V6 canonical model boxes have ``bbox_model_expansion = 1.5`` and use
+    ``hamer_rescale_factor = 4/3`` (yielding ``1.5 * 4/3 = 2.0x`` HaMeR crop).
+    Raw detector sidecars (e.g. ``yolo``) store ``1.0x`` boxes with
+    ``hamer_rescale_factor = 2.0`` (also yielding a ``2.0x`` HaMeR crop).
+    Multiplying ``bbx_s`` by ``hamer_rescale_factor / (4/3) = 0.75 * hamer_rescale_factor``
+    maps ``yolo`` (``2.0 -> 1.5``) and ``gt_aug`` (``4/3 -> 1.0``) onto the exact
+    same V6 ``1.5x`` model box convention relative to ``f_imgseq``.
+    """
+    import math
+
+    if explicit_scale_factor is not None:
+        factor = float(explicit_scale_factor)
+        if not math.isfinite(factor) or factor <= 0.0:
+            raise ValueError(
+                f"sidecar bbx_scale_factor must be finite and positive, got {factor}"
+            )
+        return 1.0 if abs(factor - 1.0) <= 1e-6 else factor
+
+    if not normalize_to_v6_1p5x:
+        return 1.0
+
+    raw_rescale = imgseq_data.get("hamer_rescale_factor")
+    if raw_rescale is None:
+        raise ValueError(
+            "normalize_sidecar_bbx_to_v6_1p5x=True requires 'hamer_rescale_factor' "
+            f"attribute in visual sidecar {path}, or an explicit choice bbx_scale_factor"
+        )
+    rescale = float(raw_rescale)
+    if not math.isfinite(rescale) or rescale <= 0.0:
+        raise ValueError(
+            f"Invalid hamer_rescale_factor={raw_rescale!r} in visual sidecar {path}"
+        )
+    factor = rescale / V6_CANONICAL_HAMER_RESCALE_FACTOR
+    return 1.0 if abs(factor - 1.0) <= 1e-6 else factor
+
+
+def scale_valid_bbx_xys_size(bbx_xys: torch.Tensor, scale: float) -> torch.Tensor:
+    """Scale square bbox side length ``s`` where ``s > 0``, preserving center ``(cx, cy)``."""
+    scale = float(scale)
+    if abs(scale - 1.0) <= 1e-6:
+        return bbx_xys
+    scaled = bbx_xys.clone()
+    valid = scaled[..., 2] > 0
+    scaled[..., 2] = torch.where(valid, scaled[..., 2] * scale, scaled[..., 2])
+    return scaled
 
 
 
@@ -525,6 +585,229 @@ class SlidingCoordinateTextStore:
         sample["coordinate_text_sidecar_status"] = "aligned_with_coord"
         sample["coordinate_text_sidecar"] = str(meta_path)
         sample["coordinate_text_embedding_row"] = int(embedding_row)
+        return True
+
+
+class SlidingInterleavedPromptStore:
+    """Offline 3-state interleaved multimodal prompt sidecar (`sliding_interleaved_prompt_v1`).
+
+    Samples dynamically per window draw across:
+      - `deictic` (default 50%): noun-stripped `"object A" / "object B"` + `<TGT_k>` span mask
+      - `aligned` (default 25%): noun-preserved `"(object A)"` + `<TGT_k>` span mask
+      - `pure_text` (default 25%): `WITHOUT_COORD` caption (`has_coord=False`)
+    """
+
+    def __init__(
+        self,
+        root: Path | str,
+        dataset_name: str | None,
+        package_split: str,
+        *,
+        missing_policy: str = "disable_coord",
+        deictic_prob: float = 0.50,
+        aligned_prob: float = 0.25,
+    ) -> None:
+        self.root = Path(root).expanduser()
+        self.dataset_name = str(dataset_name or "")
+        self.package_split = str(package_split or "train")
+        self.missing_policy = str(missing_policy)
+        if self.missing_policy not in {"disable_coord", "error"}:
+            raise ValueError(
+                "coordinate_text_sidecar_missing_policy must be "
+                f"'disable_coord' or 'error', got {self.missing_policy!r}"
+            )
+        self.deictic_prob = float(deictic_prob)
+        self.aligned_prob = float(aligned_prob)
+        self.index: dict[str, Path] = {}
+        self.bank_paths: dict[Path, Path] = {}
+        for alias in _coordinate_dataset_aliases(self.dataset_name):
+            directory = self.root / "sources" / alias / self.package_split
+            if not directory.is_dir():
+                continue
+            bank_path = directory / "_bank_embeddings.fp16.npy"
+            for path in sorted(directory.glob("*.interleaved.npz")):
+                package_stem = path.name[: -len(".interleaved.npz")]
+                existing = self.index.get(package_stem)
+                if existing is not None and existing.resolve() != path.resolve():
+                    raise RuntimeError(
+                        f"Duplicate interleaved prompt sidecar key={package_stem!r}: "
+                        f"{existing} and {path}"
+                    )
+                self.index[package_stem] = path
+                self.bank_paths[path] = bank_path
+        self._pkg_cache: dict[Path, dict[str, Any]] = {}
+        self._bank_cache: dict[Path, Any] = {}
+
+    def _load_pkg(self, path: Path) -> dict[str, Any]:
+        cached = self._pkg_cache.get(path)
+        if cached is not None:
+            return cached
+        import numpy as np
+
+        with np.load(path, allow_pickle=False) as d:
+            loaded = {k: d[k] for k in d.files}
+        self._pkg_cache[path] = loaded
+        if len(self._pkg_cache) > 64:
+            self._pkg_cache.pop(next(iter(self._pkg_cache)))
+        return loaded
+
+    def _load_bank(self, pkg_path: Path) -> Any:
+        import numpy as np
+
+        bank_path = self.bank_paths[pkg_path]
+        cached = self._bank_cache.get(bank_path)
+        if cached is not None:
+            return cached
+        arr = np.load(bank_path, mmap_mode="r", allow_pickle=False)
+        self._bank_cache[bank_path] = arr
+        if len(self._bank_cache) > 8:
+            self._bank_cache.pop(next(iter(self._bank_cache)))
+        return arr
+
+    def _set_empty_span_mask(self, sample: dict[str, Any], max_text_len: int = 77) -> None:
+        coord_ratio = sample.get("coord_ratio")
+        num_slots = int(coord_ratio.shape[0]) if torch.is_tensor(coord_ratio) and coord_ratio.ndim >= 1 else 0
+        sample["target_token_span_mask"] = torch.zeros((num_slots, max_text_len), dtype=torch.bool)
+
+    def _fallback_pure_text(
+        self,
+        sample: dict[str, Any],
+        *,
+        selected_index: int,
+        preferred_index: int | None,
+        reason: str,
+    ) -> bool:
+        ok = SlidingCoordinateTextStore._fallback_without_coord(
+            SlidingCoordinateTextStore.__new__(SlidingCoordinateTextStore),
+            sample,
+            selected_index=selected_index,
+            preferred_index=preferred_index,
+            reason=reason,
+        )
+        self._set_empty_span_mask(sample)
+        return ok
+
+    def attach_window(
+        self,
+        sample: dict[str, Any],
+        source_file: Path | str,
+        *,
+        window_start: int,
+    ) -> bool:
+        import numpy as np
+
+        selected_index = int(sample.get("text_option_index", -1))
+        package_stem = Path(str(source_file)).stem
+        pkg_path = self.index.get(package_stem)
+        if pkg_path is None:
+            if self.missing_policy == "error":
+                raise KeyError(
+                    f"Missing interleaved prompt sidecar for dataset={self.dataset_name} "
+                    f"package={package_stem} under {self.root}"
+                )
+            self._set_empty_span_mask(sample)
+            SlidingCoordinateTextStore._gate_coordinate_off(sample)
+            sample["coordinate_text_sidecar_status"] = "interleaved_missing_sidecar"
+            return False
+
+        # 3-state draw on train split (`deictic` 50% / `aligned` 25% / `pure_text` 25%)
+        if self.package_split == "train":
+            u = float(torch.rand(()).item())
+            if u >= (self.deictic_prob + self.aligned_prob):
+                return self._fallback_pure_text(
+                    sample,
+                    selected_index=selected_index,
+                    preferred_index=None,
+                    reason="sampled_pure_text",
+                )
+            use_deictic = u < self.deictic_prob
+        else:
+            use_deictic = True
+
+        pkg = self._load_pkg(pkg_path)
+        starts = pkg["window_starts"]
+        win_pos = int(np.searchsorted(starts, int(window_start)))
+        if win_pos >= starts.shape[0] or int(starts[win_pos]) != int(window_start):
+            return self._fallback_pure_text(
+                sample,
+                selected_index=selected_index,
+                preferred_index=None,
+                reason="missing_window_start",
+            )
+
+        deictic_rows = pkg["deictic_bank_rows"][win_pos]
+        valid_cols = np.flatnonzero(deictic_rows >= 0)
+        if valid_cols.size == 0:
+            return self._fallback_pure_text(
+                sample,
+                selected_index=selected_index,
+                preferred_index=None,
+                reason="no_valid_option_at_window",
+            )
+
+        exact_cols = np.flatnonzero(
+            (pkg["option_indices"] == selected_index) & (deictic_rows >= 0)
+        )
+        if exact_cols.size == 1:
+            col = int(exact_cols[0])
+        else:
+            pick = int(torch.randint(int(valid_cols.size), ()).item()) if self.package_split == "train" else 0
+            col = int(valid_cols[pick])
+
+        fallback_index = int(pkg["fallback_option_indices"][col])
+        loc_id = int(pkg["local_row_index"][win_pos, col])
+        bank_row = int(
+            pkg["deictic_bank_rows"][win_pos, col]
+            if use_deictic
+            else pkg["aligned_bank_rows"][win_pos, col]
+        )
+        if bank_row < 0 or loc_id < 0:
+            return self._fallback_pure_text(
+                sample,
+                selected_index=selected_index,
+                preferred_index=fallback_index,
+                reason="negative_bank_row",
+            )
+
+        option_mask = torch.from_numpy(pkg["option_slot_mask"][col].copy()).to(dtype=torch.bool)
+        coord_mask = sample.get("coord_mask")
+        if not torch.is_tensor(coord_mask) or coord_mask.shape != option_mask.shape:
+            return self._fallback_pure_text(
+                sample,
+                selected_index=selected_index,
+                preferred_index=fallback_index,
+                reason="coord_slot_mismatch",
+            )
+        merged_coord_mask = coord_mask.to(dtype=torch.bool) & option_mask
+        if not bool(merged_coord_mask.any().item()):
+            return self._fallback_pure_text(
+                sample,
+                selected_index=selected_index,
+                preferred_index=fallback_index,
+                reason="empty_merged_coord_mask",
+            )
+
+        bank = self._load_bank(pkg_path)
+        emb = np.asarray(bank[bank_row], dtype=np.float32).copy()
+        if use_deictic:
+            caption = str(pkg["deictic_texts"][loc_id])
+            span_mask = pkg["deictic_span_masks"][loc_id]
+            state_tag = "interleaved_deictic"
+        else:
+            caption = str(pkg["aligned_texts"][loc_id])
+            span_mask = pkg["aligned_span_masks"][loc_id]
+            state_tag = "interleaved_aligned"
+
+        sample["caption"] = caption
+        sample["text_embed"] = torch.from_numpy(emb)
+        sample["target_token_span_mask"] = torch.from_numpy(span_mask.copy()).to(dtype=torch.bool)
+        sample["coord_mask"] = merged_coord_mask
+        sample["has_coord"] = True
+        sample["text_option_coord_state"] = WITH_COORD
+        sample["has_text"] = True
+        sample.setdefault("mask", {})["has_text"] = True
+        sample["coordinate_text_sidecar_status"] = state_tag
+        sample["coordinate_text_sidecar"] = str(pkg_path)
         return True
 
 

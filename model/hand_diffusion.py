@@ -17,8 +17,11 @@ TODO/Modification points:
 - Add custom sampling strategies if needed
 """
 
+import math
+
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from copy import deepcopy
 from hydra.utils import instantiate
 
@@ -261,11 +264,19 @@ class HandDiffusion(nn.Module):
                 "encoded_text": inputs.get("encoded_text"),
                 "text_frame_mask": inputs.get("text_frame_mask"),
                 "scene_tokens": inputs.get("scene_tokens"),
+                "scene_xyz_resized": inputs.get("scene_xyz_resized"),
+                "scene_spatial_size": inputs.get("scene_spatial_size"),
+                "scene_valid_hw": inputs.get("scene_valid_hw"),
                 "has_text_sample": inputs.get("has_text_sample"),
                 "has_scene_sample": inputs.get("has_scene_sample"),
                 "coord_ratio": inputs.get("coord_ratio"),
                 "coord_mask": inputs.get("coord_mask"),
+                "coord_xyz": inputs.get("coord_xyz"),
+                "coord_xyz_mask": inputs.get("coord_xyz_mask"),
                 "has_coord_sample": inputs.get("has_coord_sample"),
+                "target_token_span_mask": inputs.get("target_token_span_mask"),
+                "target_bbox": inputs.get("target_bbox"),
+                "target_bbox_mask": inputs.get("target_bbox_mask"),
                 "mano0_tokens": inputs.get("mano0_tokens"),
                 "mask": vis_mask,
                 "length": length,
@@ -652,6 +663,13 @@ class HandDiffusion(nn.Module):
             ),
         }
         output.update(denoise_out)
+        if mode == "diffusion" and not deterministic and self.training:
+            cf = self._counterfactual_text_contrast(
+                inputs, denoiser_kwargs, x_t, t, x_start,
+                denoise_out.get("pred_x_start"), xstart_reg_mask, diffusion,
+            )
+            if cf is not None:
+                output.update(cf)
         if go_teacher_pred_x_start is not None:
             output[
                 "go_consistency_teacher_pred_x_start"
@@ -661,6 +679,84 @@ class HandDiffusion(nn.Module):
             )
 
         return output
+
+    _CF_SWAP_KEYS = (
+        "encoded_text", "text_frame_mask", "coord_ratio", "coord_mask", "coord_xyz",
+        "coord_xyz_mask", "has_coord_sample", "target_token_span_mask", "target_bbox", "target_bbox_mask",
+    )
+
+    def _counterfactual_text_contrast(self, inputs, denoiser_kwargs, x_t, t, x_start, pred_pos, reg_mask, diffusion):
+        """Counterfactual text contrast (opt-in, default off).
+
+        Re-runs the denoiser on the SAME noisy motion / scene / mano0 but with the text (+<TGT> coords) of another
+        text sample in the batch. Hinge on the log error ratio asks the correct prompt to explain the GT at least
+        (1+margin)x better than a wrong prompt, penalising "same trajectory whatever the text" scene shortcuts.
+        Bounded: zero loss once the ratio is satisfied, so wrong-text outputs are not pushed arbitrarily far.
+        """
+        cfg = self.args.get("cf_text_contrast", None) or {}
+        if not bool(cfg.get("enabled", False)) or pred_pos is None:
+            return None
+        # Rank-consistent gating (every k-th diffusion forward) so logged keys match across DDP ranks.
+        every_k = max(int(cfg.get("every_k_steps", 2)), 1)
+        self._cf_calls = int(getattr(self, "_cf_calls", 0)) + 1
+        if (self._cf_calls - 1) % every_k != 0:
+            return None
+        zero = 0.0 * pred_pos.float().sum()
+        empty = {"cf_contrast_loss": zero, "cf_neg_pos_ratio": zero.detach() + 1.0, "cf_active_frac": zero.detach()}
+        y = denoiser_kwargs["y"]
+        has_txt = y.get("has_text_sample")
+        if not torch.is_tensor(has_txt) or not torch.is_tensor(y.get("encoded_text")):
+            return empty
+        B = x_t.shape[0]
+        dev = x_t.device
+        elig = has_txt.to(device=dev, dtype=torch.bool).clone()
+        has_scn = y.get("has_scene_sample")
+        if torch.is_tensor(has_scn):
+            elig &= has_scn.to(device=dev, dtype=torch.bool)
+        t_ratio = t.float() / float(max(diffusion.num_timesteps - 1, 1))
+        elig &= t_ratio >= float(cfg.get("t_ratio_min", 0.2))
+        elig &= ~reg_mask.to(device=dev, dtype=torch.bool)
+        idx = elig.nonzero(as_tuple=False).flatten()
+        if idx.numel() < 2:
+            return empty
+        src = idx.roll(1)  # derangement within eligible rows
+        y_neg = dict(y)
+        for k in self._CF_SWAP_KEYS:
+            v = y.get(k)
+            if torch.is_tensor(v) and v.ndim >= 1 and v.shape[0] == B:
+                nv = v.clone()
+                nv[idx] = v[src]
+                y_neg[k] = nv
+        txt = y.get("text")
+        if isinstance(txt, (list, tuple)) and len(txt) == B:
+            txt = list(txt)
+            orig = list(txt)
+            for i, s in zip(idx.tolist(), src.tolist()):
+                txt[i] = orig[s]
+            y_neg["text"] = txt
+        kw_neg = dict(denoiser_kwargs)
+        kw_neg["y"] = y_neg
+        out_neg = self.denoiser(x_t, diffusion._scale_timesteps(t), return_aux=False, **kw_neg)
+        pred_neg = out_neg["pred_x_start"]
+
+        m = inputs.get("target_x_mask")
+        m = torch.ones_like(x_start, dtype=torch.bool) if not torch.is_tensor(m) else m.to(dev).bool()
+        m = m & length_to_mask(inputs["length"], x_start.shape[1]).to(dev)[..., None]
+        mf = m.float()
+        denom = mf.sum(dim=(1, 2)).clamp_min(1.0)
+        tgt = x_start.float()
+        e_pos = ((pred_pos.float() - tgt).pow(2) * mf).sum(dim=(1, 2)) / denom
+        e_neg = ((pred_neg.float() - tgt).pow(2) * mf).sum(dim=(1, 2)) / denom
+        eps = 1e-6
+        margin = float(cfg.get("margin", 0.5))
+        hinge = F.relu(torch.log(e_pos + eps) - torch.log(e_neg + eps) + math.log1p(margin))
+        sel = torch.zeros(B, dtype=torch.bool, device=dev)
+        sel[idx] = True
+        loss = (hinge * sel.float()).sum() / sel.float().sum()
+        with torch.no_grad():
+            ratio = (e_neg[sel] / (e_pos[sel] + eps)).mean()
+            active = (hinge[sel] > 0).float().mean()
+        return {"cf_contrast_loss": loss, "cf_neg_pos_ratio": ratio, "cf_active_frac": active}
 
     def forward_train(self, inputs, mode):
         """
@@ -740,11 +836,19 @@ class HandDiffusion(nn.Module):
                 "encoded_text": inputs.get("encoded_text"),
                 "text_frame_mask": inputs.get("text_frame_mask"),
                 "scene_tokens": inputs.get("scene_tokens"),
+                "scene_xyz_resized": inputs.get("scene_xyz_resized"),
+                "scene_spatial_size": inputs.get("scene_spatial_size"),
+                "scene_valid_hw": inputs.get("scene_valid_hw"),
                 "has_text_sample": inputs.get("has_text_sample"),
                 "has_scene_sample": inputs.get("has_scene_sample"),
                 "coord_ratio": inputs.get("coord_ratio"),
                 "coord_mask": inputs.get("coord_mask"),
+                "coord_xyz": inputs.get("coord_xyz"),
+                "coord_xyz_mask": inputs.get("coord_xyz_mask"),
                 "has_coord_sample": inputs.get("has_coord_sample"),
+                "target_token_span_mask": inputs.get("target_token_span_mask"),
+                "target_bbox": inputs.get("target_bbox"),
+                "target_bbox_mask": inputs.get("target_bbox_mask"),
                 "mano0_tokens": inputs.get("mano0_tokens"),
                 "mask": vis_mask,
                 "length": length,

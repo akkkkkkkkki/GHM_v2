@@ -1,0 +1,9 @@
+# Pure EgoDex (0% MANO GT in training) A/B Ablation — Arm 2: Option 2 (mask_palm_6_pip_center)
+# - Identical to Arm 1 except egodex_cr_j3d_mode=mask_palm_6_pip_center
+_base_experiment: ablation_egodex_nomano_opt1_mask5
+_open_dict_merge: true
+
+model:
+  pipeline:
+    args:
+      egodex_cr_j3d_mode: mask_palm_6_pip_center

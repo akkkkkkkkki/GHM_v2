@@ -1,0 +1,338 @@
+# Standalone DataSquare-Backed Training Config for Scene-Centric v3h (14 MANO Sources + All 3 Dec Re-Labeled Datasets)
+# Uses ONLY:
+#   - GENHAND_BUNDLE_ROOT        (default: /inspire/dataset/mano-hand/all)
+#   - GENHAND_VIEW_ROOT          (default: /tmp/mano_hand_all_views_0924, materialized via tools/materialize_0924_bundle_views.py)
+#   - GENHAND_DEC_BACKUP_ROOT    (default: .../datasquare_backup_20261222/backup_1_semantic_and_dec_train_data/dec_training_packs)
+#   - GENHAND_ASSETS_BACKUP_ROOT (default: .../datasquare_backup_20261222/backup_2_assets_weights_eval)
+_base_experiment: pilot_scene_v3h_token_anchor_all_relabel
+_open_dict_merge: true
+
+data:
+  source_root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main
+  train_sources:
+  - name: text120_ego_hot3d_hamer_v4
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/text120_ego_hot3d_hamer_v4/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_filled_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_filled_gt_aug
+        probability: 0.5
+        required: true
+  - name: text120_ego_oakink2clip
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/text120_ego_oakink2clip/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/oakink2clip_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/oakink2clip_gt_aug
+        probability: 0.5
+        required: true
+  - name: text120_ego_taco
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/text120_ego_taco/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/taco_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/taco_gt_aug
+        probability: 0.5
+        required: true
+  - name: text120_ego_hoi4d
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/text120_ego_hoi4d/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hoi4d_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hoi4d_gt_aug
+        probability: 0.5
+        required: true
+  - name: text120_ego_arctic
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/text120_ego_arctic/train
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/arctic_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/arctic_gt_aug
+        probability: 0.5
+        required: true
+  - name: recon120_ego_arctic
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/recon120_ego_arctic/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/arctic_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/arctic_gt_aug
+        probability: 0.5
+        required: true
+  - name: recon120_ego_hoi4d
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/recon120_ego_hoi4d/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hoi4d_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hoi4d_gt_aug
+        probability: 0.5
+        required: true
+  - name: recon120_ego_hot3d_hamer_v4
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/recon120_ego_hot3d_hamer_v4/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_filled_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_filled_gt_aug
+        probability: 0.5
+        required: true
+    sliding_window:
+      enabled: true
+      window_size: 120
+      stride: 30
+      include_short: false
+  - name: recon120_ego_oakink2clip
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/recon120_ego_oakink2clip/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/oakink2clip_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/oakink2clip_gt_aug
+        probability: 0.5
+        required: true
+  - name: recon120_ego_oakink2clip_validall
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/recon120_ego_oakink2clip_validall/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/oakink2clip_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/oakink2clip_gt_aug
+        probability: 0.5
+        required: true
+  - name: recon120_ego_taco
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/recon120_ego_taco/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/taco_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/taco_gt_aug
+        probability: 0.5
+        required: true
+  - name: recon120_ego_hot3d_aria_v3_raw_train
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/recon120_ego_hot3d_aria_v3_raw_train/train
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_raw_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_raw_gt_aug
+        probability: 0.5
+        required: true
+    external_scene_root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_raw_da3
+    external_scene_required: true
+  - name: text120_ego_xperience
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/text120_ego_xperience/train
+    max_frames: 120
+    min_frames: 60
+    sequence_length_manifest: ${oc.env:GENHAND_BUNDLE_ROOT,/inspire/dataset/mano-hand/all}/metadata/xperience/manifests/xperience_actions.jsonl
+    force_no_text: false
+    text_stripped_prob: 0.5
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/xperience_yolo
+        probability: 1.0
+        required: true
+    external_scene_root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/xperience_native_depth
+    external_scene_required: true
+  - name: text120_ego_holoassist_no_latentact_tasks_test
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/text120_ego_holoassist_no_latentact_tasks_test/train
+    sequence_length_manifest: ${oc.env:GENHAND_BUNDLE_ROOT,/inspire/dataset/mano-hand/all}/metadata/holoassist_0924_selection/manifests/train.jsonl
+    max_frames: 120
+    force_no_text: false
+    text_stripped_prob: 0.5
+    epoch_sample_rate: 1.0
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/holoassist_yolo
+        probability: 0.5
+        required: true
+      - name: gt_aug
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/holoassist_gt_aug
+        probability: 0.5
+        required: true
+  val_sources:
+  - name: val_recon120_ego_hot3d_hamer_v4_test
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/val_recon120_ego_hot3d_hamer_v4_test/test
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_filled_yolo
+        probability: 1.0
+        required: true
+  - name: val_recon120_ego_hot3d_aria_v3_raw_test
+    data_dir: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/main/val_recon120_ego_hot3d_aria_v3_raw_test/test
+    max_frames: 120
+    force_no_text: true
+    text_stripped_prob: null
+    visual_condition:
+      sampling: per_sample
+      choices:
+      - name: yolo
+        type: sidecar
+        root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_raw_yolo
+        probability: 1.0
+        required: true
+    external_scene_root: ${oc.env:GENHAND_VIEW_ROOT,/tmp/mano_hand_all_views_0924}/sidecars/hot3d_raw_da3
+    external_scene_required: true
+  visual_condition: null
+  train_visual_condition: null
+  val_visual_condition: null
+  sliding_scene:
+    roots:
+      xp: ${oc.env:GENHAND_BUNDLE_ROOT,/inspire/dataset/mano-hand/all}/artifacts/xperience_native_depth_frames_v1
+      hoi4d: ${oc.env:GENHAND_BUNDLE_ROOT,/inspire/dataset/mano-hand/all}/artifacts/hoi4d_native_depth_frames_v1
+      da3: ${oc.env:GENHAND_BUNDLE_ROOT,/inspire/dataset/mano-hand/all}/artifacts/sliding10_da3_frames_v1
+  train_coordinate_sidecar_root: ${oc.env:GENHAND_BUNDLE_ROOT,/inspire/dataset/mano-hand/all}/artifacts/sliding_coord_v1
+  train_coordinate_text_sidecar_root: ${oc.env:GENHAND_DEC_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_1_semantic_and_dec_train_data/dec_training_packs}/sliding_interleaved_prompt_v1
+  xperience_semantic_v6:
+    directory: ${oc.env:GENHAND_DEC_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_1_semantic_and_dec_train_data/dec_training_packs}/xperience_semantic_v6_le120_pack
+    max_leadin_frames: 10
+    min_window_frames: 16
+  arctic_semantic_v6:
+    directory: ${oc.env:GENHAND_DEC_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_1_semantic_and_dec_train_data/dec_training_packs}/arctic_semantic_v6_pack
+    max_leadin_frames: 10
+    min_window_frames: 16
+  train_window_allowlists:
+    text120_ego_oakink2clip: ${oc.env:GENHAND_DEC_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_1_semantic_and_dec_train_data/dec_training_packs}/oak_hand_relabel/active_s10_20261212/keep.json
+  oak_window_text:
+    directory: ${oc.env:GENHAND_DEC_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_1_semantic_and_dec_train_data/dec_training_packs}/oak_hand_relabel/abc_text_20261212
+    variant: a
+    preserve_coord_and_strip: true
+
+model:
+  model_cfg:
+    text_encoder:
+      local_pretrained_path: ${oc.env:GENHAND_ASSETS_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_2_assets_weights_eval}/weights/t5-3b
+      cache_dir: ${oc.env:GENHAND_ASSETS_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_2_assets_weights_eval}/weights
+      local_files_only: true
+  pipeline:
+    endecoder:
+      stats_path: ${oc.env:GENHAND_ASSETS_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_2_assets_weights_eval}/assets/norm_stats/mano_latent_stats_cam0_prev_go_abs_transl_mano_only_no_validall_hot3d_left_refit.json
+    scene_encoder:
+      local_repo_path: ${oc.env:GENHAND_ASSETS_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_2_assets_weights_eval}/weights/dinov2
+      local_checkpoint_path: ${oc.env:GENHAND_ASSETS_BACKUP_ROOT,/inspire/hdd/global_user/ky26130/datasquare_backup_20261222/backup_2_assets_weights_eval}/weights/dinov2_vitl14_pretrain.pth

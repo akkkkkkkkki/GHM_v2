@@ -54,8 +54,12 @@ pred_cam_stats_key: global
 pred_cam_direct_init_s: 10.0
 
 # Coordinate token
-coord_token_mode: none  # "none" or "append_text"
+coord_token_mode: none  # "none", "append_text", or "append_text_xyz"
 coord_dim: 2
+max_coord_slots: 8
+coord_xyz_bands: 6
+coord_xyz_max_abs_m: 4.0
+coord_xyz_splice_referent_spans: true
 
 # Initial MANO state token
 mano0_token_mode: append_scene  # "none" or "append_scene"

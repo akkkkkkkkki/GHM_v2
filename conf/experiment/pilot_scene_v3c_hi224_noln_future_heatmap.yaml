@@ -1,0 +1,31 @@
+# Scene-Centric v3 Ablation — Variant 3 / v3c (From-Scratch 100k on Clean MANO-Only 13-Source Set, No EgoDex):
+# Fixes the two regressions diagnosed on v3b at 40k-56k:
+#   1. REMOVES the over-smoothing wrist-only regularizers (transl_c0_vel=0.0, delta_global_orient_prev_chordal=0.0,
+#      restoring canonical global_orient_c0_rollout_chordal=0.0083333333) so fine finger/action nuances match v3a.
+#   2. UPGRADES 3D Scene Contact Heatmap to Future-Only Active-Hand Supervision:
+#      - scene_contact_start_frame: 24 (skips frame-0..23 so hands already holding an old object in Frame-0 RGB+XYZ
+#        are not marked as the future target)
+#      - scene_contact_idle_hand_disp_m: 0.035 (stationary resting hands with <3.5cm motion are zeroed out)
+#      - weights.scene_contact_heatmap: 0.04 (1:1 balanced with diffusion simple_loss instead of 4x overpowering)
+#   3. RESTORES balanced ARCTIC calibration rate (text120_ego_arctic=0.25, recon120_ego_arctic=0.50) instead of 0.035
+#      starvation, while keeping EgoDex (kp-only) and Xperience excluded.
+_base_experiment: pilot_scene_v3a_hi224_noln
+_open_dict_merge: true
+
+data:
+  train_epoch_sample_rate_by_source:
+    text120_ego_arctic: 0.25
+    recon120_ego_arctic: 0.50
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        scene_contact_heatmap_enabled: true
+        scene_contact_max_abs_m: 4.0
+    args:
+      scene_contact_sigma_m: 0.06
+      scene_contact_start_frame: 24
+      scene_contact_idle_hand_disp_m: 0.035
+      weights:
+        scene_contact_heatmap: 0.04

@@ -54,7 +54,26 @@ class ConditionMaskMixin:
         # independent of classifier-free text dropout while legacy configs
         # retain their original post-dropout gating semantics.
         source_has_text = has_text.clone()
-        has_coord = batch.get("has_coord", torch.zeros(B).bool().to(device))
+        if "has_coord" in batch:
+            has_coord = batch["has_coord"]
+            if not torch.is_tensor(has_coord):
+                has_coord = torch.as_tensor(has_coord, dtype=torch.bool, device=device)
+            if has_coord.ndim == 0:
+                has_coord = has_coord.expand(B)
+        elif torch.is_tensor(batch.get("coord_xyz")) and batch["coord_xyz"].numel() > 0:
+            cxyz = batch["coord_xyz"].to(device=device)
+            if cxyz.ndim == 2:
+                cxyz = cxyz.unsqueeze(0).expand(B, -1, -1)
+            cm = batch.get("coord_xyz_mask", batch.get("coord_mask"))
+            if torch.is_tensor(cm):
+                cm = cm.to(device=device, dtype=torch.bool)
+                if cm.ndim == 1:
+                    cm = cm.unsqueeze(0).expand(B, -1)
+                has_coord = cm.any(dim=-1)
+            else:
+                has_coord = torch.isfinite(cxyz).all(dim=-1).any(dim=-1)
+        else:
+            has_coord = torch.zeros(B, dtype=torch.bool, device=device)
         has_coord = has_coord.to(device=device, dtype=torch.bool)
         condition_mask = batch.get("condition_mask", {})
 
@@ -385,9 +404,20 @@ class ConditionMaskMixin:
                         source_has_text & text_state,
                         has_text,
                     )
+                    gen_scene_mask = source_has_scene
+                    text_only_drop_scene_prob = float(
+                        generation_cfg_states.get("text_only_drop_scene_prob", 0.0) or 0.0
+                    )
+                    if text_only_drop_scene_prob > 0.0:
+                        drop_scn_on_txt = (
+                            generation_source
+                            & has_text
+                            & (torch.rand(B, device=device) < text_only_drop_scene_prob)
+                        )
+                        gen_scene_mask = gen_scene_mask & (~drop_scn_on_txt[:, None])
                     has_scene = replace_samples(
                         has_scene,
-                        source_has_scene,
+                        gen_scene_mask,
                         generation_source,
                     )
                     has_2d_mask = apply_frame_drop(
@@ -455,6 +485,15 @@ class ConditionMaskMixin:
             if mask_wrist_prob > 0:
                 mask_wrist = (torch.rand(B) < mask_wrist_prob).to(device)[:, None, None]
                 has_wrist_mask = has_wrist_mask & ~mask_wrist
+
+        if self.model_cfg.get("language_scene_only", False):
+            has_coord = torch.zeros_like(has_coord)
+            has_wrist_mask = torch.zeros_like(has_wrist_mask)
+            has_2d_mask = torch.zeros_like(has_2d_mask)
+            has_cam_mask = torch.zeros_like(has_cam_mask)
+            has_f_imgseq_mask = torch.zeros_like(has_f_imgseq_mask)
+            has_fullimg_mask = torch.zeros_like(has_fullimg_mask)
+            has_cliffcam_condition_mask = torch.zeros_like(has_cliffcam_condition_mask)
 
         # The reconstruction input contract has no wrist trajectory. Apply the
         # same rule to explicit reconstruction-source training examples and to
@@ -837,6 +876,11 @@ class ConditionMaskMixin:
             batch["encoded_text"] = batch["encoded_text"] * text_scale
 
         self._apply_mano0_dropout(batch, train=train)
+        if self.model_cfg.get("language_scene_only", False) and batch.get("mano0_tokens") is not None:
+            batch["mano0_tokens"] = self.mano0_empty_token.expand(B, -1, -1).to(batch["mano0_tokens"])
+            if batch.get("mano0_input_mask") is not None:
+                batch["mano0_input_mask"] = torch.zeros_like(batch["mano0_input_mask"])
+
 
         # Prepare motion
         vis_mask = length_to_mask(length, L)

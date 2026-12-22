@@ -1,0 +1,14 @@
+# Standalone DataSquare-Backed Training Config for Scene-Centric v3i (Heatmap-Guided Scene Attention Bias)
+_base_experiment: pilot_scene_v3h_datasquare_bundle
+_open_dict_merge: true
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        scene_contact_attn_bias_enabled: true
+        scene_contact_attn_bias_init: 4.0
+
+scheduler:
+  scheduler:
+    T_max: 50000

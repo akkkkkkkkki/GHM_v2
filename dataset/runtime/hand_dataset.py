@@ -63,12 +63,15 @@ from dataset.runtime.registry import (
 from dataset.runtime.sidecars import (
     SlidingCoordinateStore,
     SlidingCoordinateTextStore,
+    SlidingInterleavedPromptStore,
     VisualConditionChoice,
     build_external_imgseq_index,
     build_external_scene_index,
     external_imgseq_key_candidates,
     external_sidecar_window_bounds,
     preserve_reference_visual_condition,
+    resolve_sidecar_bbx_scale_to_v6_1p5x,
+    scale_valid_bbx_xys_size,
     slice_external_visual_sidecar,
 )
 from dataset.runtime.utils import compute_cam_angvel, compute_cam_tvel
@@ -130,8 +133,10 @@ class HandDataset(Dataset):
         coordinate_text_sidecar_missing_policy: str = "disable_coord",
         defer_coordinate_window_attach: bool = False,
         horizontal_flip_augmentation: dict[str, Any] | None = None,
+        normalize_sidecar_bbx_to_v6_1p5x: bool = False,
     ) -> None:
         self.data_dir = Path(data_dir)
+        self.normalize_sidecar_bbx_to_v6_1p5x = bool(normalize_sidecar_bbx_to_v6_1p5x)
         self.skip_static_scene = bool(skip_static_scene)
         self.mode = mode
         inferred_dataset_name = self.data_dir.parent.name if self.data_dir.name in PACKAGE_SPLIT_NAMES else self.data_dir.name
@@ -251,10 +256,11 @@ class HandDataset(Dataset):
             "off",
             "semantic_plus_coord_token",
             "aligned_coord_text",
+            "interleaved_3state",
         }:
             raise ValueError(
                 "coordinate_text_mode must be 'off', 'semantic_plus_coord_token', "
-                "or 'aligned_coord_text', "
+                "'aligned_coord_text', or 'interleaved_3state', "
                 f"got {self.coordinate_text_mode!r}"
             )
         self.coordinate_sidecar_root = (
@@ -283,17 +289,25 @@ class HandDataset(Dataset):
         )
         self.coordinate_text_store = None
         if self.coordinate_text_sidecar_root is not None:
-            self.coordinate_text_store = SlidingCoordinateTextStore(
-                self.coordinate_text_sidecar_root,
-                self.dataset_name,
-                self.package_split,
-                missing_policy=self.coordinate_text_sidecar_missing_policy,
-            )
-        if self.coordinate_text_mode == "aligned_coord_text" and (
+            if self.coordinate_text_mode == "interleaved_3state":
+                self.coordinate_text_store = SlidingInterleavedPromptStore(
+                    self.coordinate_text_sidecar_root,
+                    self.dataset_name,
+                    self.package_split,
+                    missing_policy=self.coordinate_text_sidecar_missing_policy,
+                )
+            else:
+                self.coordinate_text_store = SlidingCoordinateTextStore(
+                    self.coordinate_text_sidecar_root,
+                    self.dataset_name,
+                    self.package_split,
+                    missing_policy=self.coordinate_text_sidecar_missing_policy,
+                )
+        if self.coordinate_text_mode in {"aligned_coord_text", "interleaved_3state"} and (
             self.coordinate_store is None or self.coordinate_text_store is None
         ):
             raise ValueError(
-                "aligned_coord_text requires both coordinate_sidecar_root and "
+                f"{self.coordinate_text_mode} requires both coordinate_sidecar_root and "
                 "coordinate_text_sidecar_root"
             )
         self.defer_coordinate_window_attach = bool(defer_coordinate_window_attach)
@@ -478,6 +492,16 @@ class HandDataset(Dataset):
             elif raw_choice.get("kp2d_root") is not None:
                 raise ValueError("kp2d_root requires a sidecar visual condition")
 
+            raw_bbx_scale = raw_choice.get("bbx_scale_factor")
+            bbx_scale_factor = None
+            if raw_bbx_scale is not None:
+                bbx_scale_factor = float(raw_bbx_scale)
+                if not (bbx_scale_factor > 0.0 and torch.isfinite(torch.tensor(bbx_scale_factor))):
+                    raise ValueError(
+                        f"visual_condition choice {name!r} bbx_scale_factor must be positive finite, "
+                        f"got {raw_bbx_scale!r}"
+                    )
+
             choices.append(
                 VisualConditionChoice(
                     name=name,
@@ -488,6 +512,7 @@ class HandDataset(Dataset):
                     external_index=external_index,
                     kp2d_root=kp2d_root,
                     kp2d_index=kp2d_index,
+                    bbx_scale_factor=bbx_scale_factor,
                 )
             )
 
@@ -868,6 +893,7 @@ class HandDataset(Dataset):
         external_required: bool | None = None,
         require_bbox: bool = False,
         window_bounds: tuple[int, int, int] | None = None,
+        bbx_scale_factor: float | None = None,
     ) -> bool:
         index = (
             self.external_imgseq_index
@@ -992,6 +1018,20 @@ class HandDataset(Dataset):
             external_bbx = external_bbx.detach().cpu().to(dtype=torch.float32)
             if not bool(torch.isfinite(external_bbx).all()):
                 raise RuntimeError(f"External bbx_xys contains non-finite values: {imgseq_path}")
+            normalize_v6_1p5x = bool(
+                getattr(self, "normalize_sidecar_bbx_to_v6_1p5x", False)
+            )
+            applied_bbx_scale = resolve_sidecar_bbx_scale_to_v6_1p5x(
+                imgseq_data,
+                explicit_scale_factor=bbx_scale_factor,
+                normalize_to_v6_1p5x=normalize_v6_1p5x,
+                path=imgseq_path,
+            )
+            if abs(applied_bbx_scale - 1.0) > 1e-6:
+                external_bbx = scale_valid_bbx_xys_size(external_bbx, applied_bbx_scale)
+            if normalize_v6_1p5x or bbx_scale_factor is not None:
+                sample["bbx_xys_v6_1p5x_normalized"] = True
+                sample["sidecar_bbx_applied_scale"] = float(applied_bbx_scale)
             bbox_mask = external_bbx[..., 2] > 0
             provided_bbox_mask = external_hand_mask("has_bbx_mask")
             if require_bbox and provided_bbox_mask is None:
@@ -1097,6 +1137,7 @@ class HandDataset(Dataset):
                 external_required=choice.external_required,
                 require_bbox=True,
                 window_bounds=window_bounds,
+                bbx_scale_factor=choice.bbx_scale_factor,
             )
             if not attached:
                 raise RuntimeError(
@@ -1344,7 +1385,7 @@ class HandDataset(Dataset):
             sample.get("text_option_coord_state"),
             expected_len=num_options,
         )
-        if coordinate_text_mode == "aligned_coord_text":
+        if coordinate_text_mode in {"aligned_coord_text", "interleaved_3state"}:
             sample["_coordinate_text_all_states"] = list(all_coord_states)
             group_values = sample.get("text_option_group_id")
             if torch.is_tensor(group_values):
@@ -1409,7 +1450,7 @@ class HandDataset(Dataset):
             if option_idx < len(coord_states)
             else UNKNOWN_COORD
         )
-        if coordinate_text_mode != "aligned_coord_text":
+        if coordinate_text_mode not in {"aligned_coord_text", "interleaved_3state"}:
             sample.pop("text_embeds", None)
         mask["has_text"] = True
 
@@ -1776,7 +1817,7 @@ class HandDataset(Dataset):
         coordinate_text_store = getattr(self, "coordinate_text_store", None)
         if (
             coordinate_text_store is not None
-            and self.coordinate_text_mode == "aligned_coord_text"
+            and self.coordinate_text_mode in {"aligned_coord_text", "interleaved_3state"}
             and not self.force_no_text
             and not self.defer_coordinate_window_attach
         ):

@@ -1,0 +1,41 @@
+# SOP Stage-1 Fast Canary (Arm D — Pure In-Sentence Multi-Object Interleaved Visual+3D Conditioning)
+# Purpose:
+#   Eliminates the decoupled `target_cross_attn` side-channel shortcut so 100% of visual+metric-3D
+#   object features (`object A`, `object B`, ..., up to 8 objects) live strictly inside the unified
+#   `text_tokens` sentence stream at their exact grammatical positions:
+#     e.g. "The right hand grips object A and pours into object B while the left hand holds object B."
+# Key Design:
+#   1. Inherits `sop_canary_b_visprompt_3state_v3` (224px high-res metric-3D SceneEncoder, 5 clean text
+#      datasets including 2-object TACO, repaired 3D-reprojected per-window sidecars `v2_reproj`,
+#      pure diffusion generation without wrist crutch, `mano0_dropout_prob=0.5`).
+#   2. `interleaved_target_decoupled_ca: false`: completely disables `target_cross_attn` side-channel;
+#      motion tokens MUST read `text_tokens` to obtain any 3D object location, forcing joint learning
+#      of hand subject + kinematic verb + multi-object role binding.
+#   3. `interleaved_splice_mode: linear_add` + `interleaved_init_splice_gate: 1.0`: injects full-strength
+#      1.0-RMS visual+3D target tokens onto `"object A" / "object B"` token spans while preserving T5's
+#      24-layer bidirectional syntactic context.
+#   4. `sinkfree_use_residual_gates: false` + `no_weight_decay_on_1d_and_gates: true`: removes the
+#      warm-start-only zero-initialized outer residual multipliers (`0 * 0` saddle point from scratch)
+#      and protects `splice_gate` / `sink_logit` / norms from AdamW weight decay.
+_base_experiment: sop_canary_b_visprompt_3state_v3
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 15
+  recovery_checkpoint_every_n_train_steps: 4000
+  recovery_checkpoint_save_top_k: 1
+
+model:
+  model_cfg:
+    no_weight_decay_on_1d_and_gates: true
+  pipeline:
+    model_cfg:
+      denoiser:
+        interleaved_target_decoupled_ca: false
+        interleaved_init_splice_gate: 1.0
+        interleaved_splice_mode: linear_add
+        sinkfree_use_residual_gates: false
+
+scheduler:
+  scheduler:
+    T_max: 20000

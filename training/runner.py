@@ -97,6 +97,9 @@ def main() -> None:
         int(cfg.train.accumulate_grad_batches)
         if cfg.train.get("align_accumulation_batches", False) else 1
     )
+    args.train_allow_sub_sequence_epoch_sample_rate = bool(
+        cfg.data.get("train_allow_sub_sequence_epoch_sample_rate", False)
+    )
     args.val_batch_size = effective_val_batch_size
     args.num_workers = effective_num_workers
     args.max_epochs = effective_max_epochs
@@ -119,6 +122,32 @@ def main() -> None:
         cfg,
         "model.pipeline.scene_encoder.patch_size",
         default=14,
+    )
+    args.scene_xyz_valid_downsample = bool(
+        OmegaConf.select(
+            cfg,
+            "model.pipeline.scene_encoder.xyz_valid_downsample",
+            default=False,
+        )
+    )
+    args.scene_track_valid_hw = bool(
+        args.scene_xyz_valid_downsample
+        or OmegaConf.select(
+            cfg,
+            "model.pipeline.scene_encoder.xyz_anchor_enabled",
+            default=False,
+        )
+        or OmegaConf.select(
+            cfg,
+            "model.pipeline.scene_encoder.spatial_2d_pe_enabled",
+            default=False,
+        )
+        or OmegaConf.select(
+            cfg,
+            "model.pipeline.model_cfg.denoiser.coord_token_mode",
+            default="none",
+        )
+        == "append_text_xyz"
     )
     args.keep_original_image_keys = False
     args.keep_original_xyzmap = bool(

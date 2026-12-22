@@ -1,0 +1,23 @@
+# Scene-Centric v3 / v3c-CF: warm-start from v3c 100k + Counterfactual Text Contrast (30k).
+# Motivation (2026-12-10 CFG sweep): raising CFG scale 3->10 on v3c 100k only enlarges A-vs-B divergence
+# (H2O #174: 47->108 mm) but never moves the hand to the prompted target (left hand stays >30 cm from the mug;
+# OakInk2 #1 stays ~21 cm from the bottle), i.e. the model never learned that text must change the trajectory.
+# Fix: every 2nd diffusion step, re-run the denoiser on the same x_t/scene/mano0 with another sample's text+<TGT>
+# and hinge on log(err_correct) - log(err_wrong) + log(1+margin). Scene / text_stripped_prob / data unchanged.
+_base_experiment: pilot_scene_v3c_hi224_noln_future_heatmap
+_open_dict_merge: true
+
+model:
+  pipeline:
+    args:
+      cf_text_contrast:
+        enabled: true
+        every_k_steps: 2
+        t_ratio_min: 0.2
+        margin: 0.5
+      weights:
+        cf_text_contrast: 0.01
+
+scheduler:
+  scheduler:
+    T_max: 30000

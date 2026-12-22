@@ -1,0 +1,20 @@
+# Scene-Centric v3 Ablation — Variant 5 / v3e (From-Scratch 100k on Clean MANO-Only 13-Source Set, No EgoDex):
+# Clean Single-Variable Ablation of Fix 3 on top of v3d (NO Scene RGB/Hand Masking):
+#   - Inherits v3d (unchoked `1.0` CA residual connections + `no_weight_decay_on_1d_and_gates: true` +
+#     224px No-LN metric SceneEncoder + Future-Only Active-Hand 3D Contact Heatmap `t >= 24`, ARCTIC 0.25).
+#   - ENABLES Differentiable Metric-3D Contact Target Anchor Readout (`scene_contact_3d_anchor_enabled: true`):
+#     Computes confidence-gated expected 3D contact coordinates `(c_hat_L, c_hat_R)` in `cam0` meters from
+#     `scene_contact_logits x scene_patch_xyz`, injecting them via:
+#       (a) Frame-0-preserving temporal ramp `r(t) = min(t / 24, 1)` (`r(0) = 0`, zero perturbation to `mano0`!)
+#           into the dual-hand `[512_L | 512_R]` motion stream, and
+#       (b) 2 explicit hand-tagged 3D anchor tokens into `target_cross_attn` (active for both pure-text and `<TGT>`).
+_base_experiment: pilot_scene_v3d_hi224_noln_future_heatmap_ungated
+_open_dict_merge: true
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        scene_contact_3d_anchor_enabled: true
+        scene_contact_3d_anchor_power: 4.0
+        scene_contact_3d_anchor_ramp_frames: 24

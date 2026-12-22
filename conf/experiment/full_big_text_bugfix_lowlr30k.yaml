@@ -1,0 +1,35 @@
+# Low-LR (1e-5) continuation from full_big_text_bugfix_seed42 step00380000 (380k -> 410k).
+# Preserves AdamW moments + model weights via migrated init checkpoint, keeps all
+# attention-sink / CA-RoPE / CFG-uncond bugfix flags and Dec-4 EgoDex all_21 supervision.
+_base_experiment: full_big_text_bugfix
+_open_dict_merge: true
+
+model:
+  pipeline:
+    args:
+      egodex_cr_j3d_mode: all_21
+
+optimizer:
+  _target_: torch.optim.AdamW
+  _partial_: true
+  lr: 1.0e-5
+  weight_decay: 0.01
+  betas: [0.9, 0.999]
+
+scheduler:
+  scheduler:
+    _target_: model.utils.lr_scheduler.LinearWarmupClampedCosineAnnealingLR
+    T_max: 200000
+    warmup_steps: 4000
+    eta_min: 1.0e-5
+    warmup_start_lr: 1.0e-5
+  interval: step
+  frequency: 1
+
+train:
+  max_steps: 410000
+
+logging:
+  checkpoint_every_n_epochs: 2
+  recovery_checkpoint_every_n_train_steps: 5000
+  recovery_checkpoint_save_top_k: 1

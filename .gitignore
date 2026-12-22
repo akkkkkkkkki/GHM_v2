@@ -43,3 +43,4 @@ tmp/
 *.pids
 *.status
 *.exit_code
+core.*

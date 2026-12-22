@@ -1,0 +1,49 @@
+# Multi-Object 3D XYZ (* K Slots) Injection Experiment
+# Purpose:
+#   Extend the original `append_text` coordinate-token mechanism to `* K` 3D `(X, Y, Z)` object
+#   slots (`coord_token_mode: append_text_xyz`, metric `cam0` meters + Fourier 3D + `coord_slot_embed`)
+#   and test whether bimanual hand generation genuinely utilizes MULTIPLE 3D object coordinates
+#   (Object A + Object B / C) simultaneously.
+# Data:
+#   Multi-object-dense true-MANO sources (`TACO` ~99.5% 2-object tool+target, `HOT3D` ~31% 2-3 objects,
+#   `OakInk2` ~35% 2-3 objects) with `sliding_coord_v2_reproj` + `sliding_interleaved_prompt_v2_reproj`.
+_base_experiment: sop_canary_b_visprompt_3state_v3
+_open_dict_merge: true
+
+logging:
+  save_top_k: 6
+  checkpoint_every_n_epochs: 2
+  recovery_checkpoint_every_n_train_steps: 2500
+  recovery_checkpoint_save_top_k: 1
+
+val:
+  batch_size: 8
+  check_val_every_n_epoch: 2
+
+data:
+  _remove_train_sources:
+    - text120_ego_arctic
+    - text120_ego_hoi4d
+  train_epoch_sample_rate_by_source:
+    text120_ego_taco: 1.0
+    text120_ego_hot3d_hamer_v4: 1.0
+    text120_ego_oakink2clip: 0.35
+
+model:
+  model_cfg:
+    no_weight_decay_on_1d_and_gates: true
+  pipeline:
+    model_cfg:
+      denoiser:
+        coord_token_mode: append_text_xyz
+        interleaved_target_mode: none
+        mask_null_coord_token: true
+        max_coord_slots: 8
+        coord_xyz_bands: 6
+        coord_xyz_max_abs_m: 4.0
+        coord_xyz_splice_referent_spans: true
+        sinkfree_use_residual_gates: false
+
+scheduler:
+  scheduler:
+    T_max: 60000

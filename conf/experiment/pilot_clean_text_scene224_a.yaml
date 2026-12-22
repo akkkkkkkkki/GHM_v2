@@ -1,0 +1,9 @@
+# Option A: Pure scene resolution upgrade (112 -> 224 short side) on top of pilot_clean_text_bugfix.
+# Zero new parameters; 100% state_dict compatible with both scratch and 380k warm-start.
+_base_experiment: pilot_clean_text_bugfix
+_open_dict_merge: true
+
+model:
+  pipeline:
+    scene_encoder:
+      resize_short_side: 224

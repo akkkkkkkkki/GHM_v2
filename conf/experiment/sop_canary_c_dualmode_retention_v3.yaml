@@ -1,0 +1,37 @@
+# SOP Stage-1.5 Dual-Mode Retention Canary (Arm C — Regression + Diffusion Joint Verification)
+# Purpose:
+#   Verify a winning text / visual-prompt configuration under joint regression + diffusion dual-mode
+#   training (retaining HaMeR reconstruction streams alongside balanced clean text generation streams).
+_base_experiment: pilot_scene_v3a_hi224_noln
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 5
+  recovery_checkpoint_every_n_train_steps: 2500
+  recovery_checkpoint_save_top_k: 1
+
+data:
+  _remove_train_sources:
+    - text120_ego_holoassist_no_latentact_tasks_test
+  train_allow_sub_sequence_epoch_sample_rate: true
+  train_coordinate_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_coord_v2_reproj
+  train_coordinate_text_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_interleaved_prompt_v2_reproj
+  train_coordinate_text_mode: interleaved_3state
+  train_epoch_sample_rate_by_source:
+    text120_ego_hot3d_hamer_v4: 1.0
+    text120_ego_taco: 1.0
+    text120_ego_oakink2clip: 0.30
+    text120_ego_hoi4d: 0.30
+    text120_ego_arctic: 0.15
+    recon120_ego_arctic: 0.15
+
+model:
+  model_cfg:
+    train_modes:
+      - regression
+      - diffusion
+    generation_sources_diffusion_only: false
+
+scheduler:
+  scheduler:
+    T_max: 20000

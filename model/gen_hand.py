@@ -773,6 +773,35 @@ class GENHAND(
                     ).view(text_embed.shape[0], 1, 1)
                 batch["encoded_text"] = text_embed
             elif self.use_text_encoder:
+                denoiser_ref = getattr(getattr(self.pipeline, "diffusion", None), "denoiser", None)
+                raw_captions = batch.get("caption")
+                if (
+                    (
+                        getattr(denoiser_ref, "interleaved_target_mode", "none") != "none"
+                        or getattr(denoiser_ref, "coord_token_mode", "none") == "append_text_xyz"
+                    )
+                    and isinstance(raw_captions, (list, tuple))
+                ):
+                    from model.conditioning.target_extractor import (
+                        build_referent_span_mask_from_captions,
+                        normalize_inline_target_tags_for_t5,
+                    )
+                    raw_captions = normalize_inline_target_tags_for_t5(list(raw_captions))
+                    batch["caption"] = raw_captions
+                    coord_src = (
+                        batch["coord_xyz"]
+                        if torch.is_tensor(batch.get("coord_xyz"))
+                        else batch.get("coord_ratio")
+                    )
+                    if "target_token_span_mask" not in batch and torch.is_tensor(coord_src):
+                        num_slots = int(coord_src.shape[1]) if coord_src.ndim >= 3 else int(coord_src.shape[0])
+                        batch["target_token_span_mask"] = build_referent_span_mask_from_captions(
+                            self.tokenizer,
+                            raw_captions,
+                            num_slots=num_slots,
+                            max_text_len=int(self.max_text_len),
+                            device=batch["device"],
+                        )
                 if mode is None and not self.training:
                     print(
                         f"[GENHAND inference] encoding caption={batch.get('caption')}",
@@ -942,6 +971,10 @@ class GENHAND(
             # replaces scene_tokens with a mode-specific masked view; retain
             # this unmasked tensor separately for the second mode.
             batch["scene_tokens"] = cached_scene_tokens
+            if "_scene_xyz_resized_unmasked" in batch:
+                batch["scene_xyz_resized"] = batch["_scene_xyz_resized_unmasked"]
+            if "_scene_spatial_size_cached" in batch:
+                batch["scene_spatial_size"] = batch["_scene_spatial_size_cached"]
             if timing_enabled:
                 prepare_timings["scene_resize"] = 0.0
                 prepare_timings["scene_encoder"] = 0.0
@@ -955,6 +988,7 @@ class GENHAND(
                     'b h w c -> b c h w',
                 ).contiguous()
                 new_H, new_W = rgb_resized.shape[-2:]
+                scene_valid_hw = batch.get("scene_valid_hw")
                 if timing_enabled:
                     prepare_timings["scene_resize"] = 0.0
             else:
@@ -985,11 +1019,20 @@ class GENHAND(
                     align_corners=False
                 )  # (B, 3, new_H, new_W)
 
-                xyz_resized = F.interpolate(
-                    xyz_first,
-                    size=(new_H, new_W),
-                    mode='nearest',
-                )  # (B, 3, new_H, new_W)
+                if bool(getattr(self.scene_encoder, "xyz_valid_downsample", False)):
+                    from model.scene_encoder import resize_xyzmap_valid_chw
+
+                    xyz_resized = resize_xyzmap_valid_chw(
+                        xyz_first,
+                        size=(new_H, new_W),
+                    )
+                else:
+                    xyz_resized = F.interpolate(
+                        xyz_first,
+                        size=(new_H, new_W),
+                        mode='nearest',
+                    )  # (B, 3, new_H, new_W)
+                scene_valid_hw = None
                 if timing_enabled:
                     prepare_timings["scene_resize"] = self._timing_elapsed(resize_start)
 
@@ -999,12 +1042,24 @@ class GENHAND(
             # Add temporal dimension for scene encoder: (B, 1, 6, new_H, new_W)
             scene_input_first = scene_input_first.unsqueeze(1)
 
-            # Store the spatial size for scene encoder
+            # Store the spatial size and resized cam0 XYZ for scene/target encoders
             batch["scene_spatial_size"] = (new_H, new_W)
+            batch["_scene_spatial_size_cached"] = (new_H, new_W)
+            batch["scene_xyz_resized"] = xyz_resized
+            batch["_scene_xyz_resized_unmasked"] = xyz_resized
 
             # Encode scene for first frame only
             scene_encoder_start = self._timing_start() if timing_enabled else 0.0
-            scene_tokens_first = self.scene_encoder(scene_input_first)  # (B, 1, N, D)
+            if bool(
+                getattr(self.scene_encoder, "xyz_anchor_enabled", False)
+                or getattr(self.scene_encoder, "spatial_2d_pe_enabled", False)
+            ):
+                scene_tokens_first = self.scene_encoder(
+                    scene_input_first,
+                    valid_hw=scene_valid_hw,
+                )  # (B, 1, N, D)
+            else:
+                scene_tokens_first = self.scene_encoder(scene_input_first)  # (B, 1, N, D)
             if timing_enabled:
                 prepare_timings["scene_encoder"] = self._timing_elapsed(scene_encoder_start)
 
@@ -1564,6 +1619,84 @@ class GENHAND(
         full_image_prefixes = (
             "full_image_conditioner.",
         )
+        denoiser_ref = getattr(getattr(self.pipeline, "diffusion", None), "denoiser", None)
+        step2_arch_enabled = bool(
+            denoiser_ref is not None
+            and (
+                getattr(denoiser_ref, "interleaved_target_mode", "none") != "none"
+                or getattr(denoiser_ref, "scene_prompt_fusion_layers", 0) > 0
+                or getattr(denoiser_ref, "injection_backend", "legacy") != "legacy"
+            )
+        )
+        step2_replaceable_prefixes = (
+            "pipeline.diffusion.denoiser.coord_proj.",
+            "pipeline.diffusion.denoiser.null_coord_token",
+            "pipeline.diffusion.denoiser.coord_modality_embed",
+            "pipeline.diffusion.denoiser.text_ca_layers.",
+            "pipeline.diffusion.denoiser.scene_ca_layers.",
+            "pipeline.diffusion.denoiser.context_ca_layers.",
+            "pipeline.diffusion.denoiser.scene_contact_anchor_",
+            "pipeline.diffusion.denoiser.scene_contact_attn_bias_",
+            "pipeline.diffusion.go_consistency_ema_denoiser.coord_proj.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.null_coord_token",
+            "pipeline.diffusion.go_consistency_ema_denoiser.coord_modality_embed",
+            "pipeline.diffusion.go_consistency_ema_denoiser.text_ca_layers.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.scene_ca_layers.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.context_ca_layers.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.scene_contact_anchor_",
+            "pipeline.diffusion.go_consistency_ema_denoiser.scene_contact_attn_bias_",
+        )
+        step2_new_prefixes = (
+            "pipeline.diffusion.denoiser.target_extractor.",
+            "pipeline.diffusion.denoiser.scene_prompt_fusion.",
+            "pipeline.diffusion.denoiser.mmdit_layers.",
+            "pipeline.diffusion.denoiser.text_ca_layers.",
+            "pipeline.diffusion.denoiser.scene_ca_layers.",
+            "pipeline.diffusion.denoiser.scene_contact_",
+            "pipeline.diffusion.go_consistency_ema_denoiser.target_extractor.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.scene_prompt_fusion.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.mmdit_layers.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.text_ca_layers.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.scene_ca_layers.",
+            "pipeline.diffusion.go_consistency_ema_denoiser.scene_contact_",
+        )
+        if step2_arch_enabled:
+            # Map legacy DecoderRoPEBlock Q/K/V/proj weights into SinkFreeGatedAttention when warm-starting Route A
+            remap_pairs = (
+                (".cross_attn.query.", ".cross_attn.q_proj."),
+                (".cross_attn.key.", ".cross_attn.k_proj."),
+                (".cross_attn.value.", ".cross_attn.v_proj."),
+                (".cross_attn.proj.", ".cross_attn.out_proj."),
+                (".norm2.", ".cross_attn.query_norm."),
+            )
+            for old_key in list(state_dict):
+                if old_key in current_state:
+                    continue
+                for src_sub, dst_sub in remap_pairs:
+                    if src_sub in old_key:
+                        mapped_key = old_key.replace(src_sub, dst_sub)
+                        if mapped_key in current_state and mapped_key not in state_dict:
+                            if state_dict[old_key].shape == current_state[mapped_key].shape:
+                                state_dict[mapped_key] = state_dict[old_key]
+            for old_key in list(state_dict):
+                if old_key not in current_state and old_key.startswith(step2_replaceable_prefixes):
+                    state_dict.pop(old_key)
+
+        scene_anchor_enabled = bool(
+            self.scene_encoder is not None
+            and (
+                getattr(self.scene_encoder, "xyz_anchor_enabled", False)
+                or getattr(self.scene_encoder, "spatial_2d_pe_enabled", False)
+            )
+        )
+        scene_anchor_new_prefixes = (
+            "pipeline.scene_encoder.xyz_anchor_mlp.",
+            "pipeline.scene_encoder.spatial_2d_pe_scale",
+            "scene_encoder.xyz_anchor_mlp.",
+            "scene_encoder.spatial_2d_pe_scale",
+        )
+        missing_scene_anchor = []
+        missing_step2 = []
         for key, value in current_state.items():
             if key in state_dict:
                 continue
@@ -1578,6 +1711,12 @@ class GENHAND(
                 # checkpoint while preserving strict checking for all old keys.
                 state_dict[key] = value
                 missing_full_image.append(key)
+            elif step2_arch_enabled and key.startswith(step2_new_prefixes):
+                state_dict[key] = value
+                missing_step2.append(key)
+            elif scene_anchor_enabled and key.startswith(scene_anchor_new_prefixes):
+                state_dict[key] = value
+                missing_scene_anchor.append(key)
 
         if missing_ignored and int(os.environ.get("LOCAL_RANK", "0")) == 0:
             print(
@@ -1606,6 +1745,29 @@ class GENHAND(
         params = [p for p in self.parameters() if p.requires_grad]
         no_decay_biases = direct_pred_cam_output_biases(self)
         no_decay_ids = {id(param) for param in no_decay_biases if param.requires_grad}
+        if bool(self.model_cfg.get("no_weight_decay_on_1d_and_gates", False)):
+            no_decay_keywords = (
+                "gate",
+                "scale",
+                "sink_logit",
+                "norm",
+                "modality_embed",
+                "slot_embed",
+                "null_coord_token",
+                "mano0_empty_token",
+                "anchor_hand_embed",
+                "anchor_token_hand_embed",
+            )
+            for name, param in self.named_parameters():
+                if not param.requires_grad:
+                    continue
+                lname = name.lower()
+                if (
+                    param.ndim <= 1
+                    or lname.endswith(".bias")
+                    or any(kw in lname for kw in no_decay_keywords)
+                ):
+                    no_decay_ids.add(id(param))
         if no_decay_ids:
             optimizer_params = [
                 {"params": [p for p in params if id(p) not in no_decay_ids]},

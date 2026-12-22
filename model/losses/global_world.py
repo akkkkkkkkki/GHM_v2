@@ -107,8 +107,10 @@ def compute_extra_global_loss(inputs, outputs, ppl, mode):
         batch_size=hand_mask_global.shape[0],
         device=hand_mask_global.device,
     )
+    transl_c0_vel_weight = float(_weight_value(weights, "transl_c0_vel", 0.0))
     need_grad_transl_c0 = bool(
         transl_c0_weight > 0.0
+        or transl_c0_vel_weight > 0.0
         or low_noise_selection is not None
         or timestep_weights is not None
     )
@@ -511,5 +513,133 @@ def compute_extra_global_loss(inputs, outputs, ppl, mode):
         extra_loss_dict["touch_anchor_valid_count_mean"] = anchor_count_mean
         extra_loss_dict["touch_anchor_valid_count_min"] = anchor_count_min
         extra_loss_dict["touch_anchor_valid_count_max"] = anchor_count_max
+
+    if (
+        transl_c0_vel_weight > 0.0
+        and pred_mano_params_c0 is not None
+        and gt_mano_params_c0 is not None
+        and pred_mano_params_c0["transl"].shape[1] >= 2
+    ):
+        pred_tr = pred_mano_params_c0["transl"]
+        gt_tr = gt_mano_params_c0["transl"].to(pred_tr)
+        pred_vel = pred_tr[:, 1:] - pred_tr[:, :-1]
+        gt_vel = gt_tr[:, 1:] - gt_tr[:, :-1]
+        c0_v = get_c0_valid_mask()
+        vel_pair_mask = (
+            c0_v[:, 1:]
+            & c0_v[:, :-1]
+            & torch.isfinite(pred_vel).all(dim=-1)
+            & torch.isfinite(gt_vel).all(dim=-1)
+        )
+        safe_pred_vel = torch.where(vel_pair_mask[..., None], pred_vel, torch.zeros_like(pred_vel))
+        safe_gt_vel = torch.where(vel_pair_mask[..., None], gt_vel, torch.zeros_like(gt_vel))
+        vel_l1 = F.l1_loss(safe_pred_vel, safe_gt_vel, reduction="none")
+        transl_c0_vel_loss = _masked_mean(vel_l1, vel_pair_mask[..., None])
+        extra_loss += transl_c0_vel_loss * transl_c0_vel_weight
+        extra_loss_dict["transl_c0_vel_loss"] = transl_c0_vel_loss
+
+    heatmap_weight = float(_weight_value(weights, "scene_contact_heatmap", 0.0))
+    model_output_dict = outputs.get("model_output", {})
+    contact_logits = (
+        model_output_dict.get("scene_contact_logits")
+        if isinstance(model_output_dict, dict)
+        else None
+    )
+    if heatmap_weight > 0.0 and contact_logits is not None:
+        patch_xyz = model_output_dict.get("scene_patch_xyz")
+        patch_valid = model_output_dict.get("scene_patch_valid")
+        B_hm = contact_logits.shape[0]
+        c0_v = get_c0_valid_mask()
+        active_hm = c0_v.any(dim=(1, 2))
+        has_txt = inputs.get("has_text_sample")
+        has_scn = inputs.get("has_scene_sample")
+        if has_txt is not None:
+            active_hm = active_hm & has_txt.to(device=active_hm.device, dtype=torch.bool)
+        if has_scn is not None:
+            active_hm = active_hm & has_scn.to(device=active_hm.device, dtype=torch.bool)
+
+        if (
+            gt_mano_params_c0 is not None
+            and patch_xyz is not None
+            and patch_valid is not None
+            and bool(active_hm.any())
+        ):
+            with torch.no_grad():
+                gt_go_safe = torch.nan_to_num(gt_mano_params_c0["global_orient"].float(), 0.0, 0.0, 0.0)
+                gt_hp_safe = torch.nan_to_num(gt_mano_params_c0["hand_pose"].float(), 0.0, 0.0, 0.0)
+                gt_bt_safe = torch.nan_to_num(gt_mano_params_c0["betas"].float(), 0.0, 0.0, 0.0)
+                gt_tr_safe = torch.nan_to_num(gt_mano_params_c0["transl"].float(), 0.0, 0.0, 0.0)
+                gt_j3d = endecoder.mano_forward(
+                    hand_pose=gt_hp_safe,
+                    betas=gt_bt_safe,
+                    global_orient=gt_go_safe,
+                    transl=gt_tr_safe,
+                )["joints"]  # (B, L, 2, 21, 3)
+                surf_j = gt_j3d[:, :, :, [0, 4, 5, 8, 9, 12, 13, 16, 17, 20], :]
+                j_ok = c0_v & torch.isfinite(surf_j).all(dim=(-1, -2))
+                ppl_args = getattr(ppl, "args", {})
+                start_frame = int(ppl_args.get("scene_contact_start_frame", 0) or 0)
+                idle_disp_m = float(ppl_args.get("scene_contact_idle_hand_disp_m", 0.0) or 0.0)
+                j_ok_target = j_ok.clone()
+                if idle_disp_m > 0.0 and surf_j.shape[1] >= 2:
+                    disp_from_t0 = (surf_j - surf_j[:, 0:1]).norm(dim=-1).amax(dim=-1)
+                    max_clip_disp = torch.where(
+                        j_ok, disp_from_t0, torch.zeros_like(disp_from_t0)
+                    ).amax(dim=1)
+                    is_idle_from_t0 = j_ok[:, 0, :] & (max_clip_disp < idle_disp_m)
+                    j_ok_target = j_ok_target & (~is_idle_from_t0[:, None, :])
+                if start_frame > 0 and surf_j.shape[1] > 3:
+                    eff_start = min(start_frame, int(surf_j.shape[1]) // 3)
+                    if eff_start > 0:
+                        j_ok_target[:, :eff_start, :] = False
+                surf_j_masked = torch.where(
+                    j_ok_target[:, :, :, None, None],
+                    surf_j,
+                    torch.full_like(surf_j, 1.0e4),
+                )
+                pts_l = surf_j_masked[:, :, 0, :, :].reshape(B_hm, -1, 3)
+                pts_r = surf_j_masked[:, :, 1, :, :].reshape(B_hm, -1, 3)
+                pxyz_f = patch_xyz.float()
+                dist_l = torch.cdist(pxyz_f, pts_l, p=2.0).min(dim=-1).values
+                dist_r = torch.cdist(pxyz_f, pts_r, p=2.0).min(dim=-1).values
+                dist_lr = torch.stack([dist_l, dist_r], dim=-1)
+                sigma_m = float(getattr(ppl, "args", {}).get("scene_contact_sigma_m", 0.06))
+                target_hm = torch.exp(-0.5 * (dist_lr / max(sigma_m, 1e-3)).pow(2))
+
+            hm_mask = (active_hm[:, None] & patch_valid.to(dtype=torch.bool))[:, :, None].expand_as(
+                contact_logits
+            )
+            logits_f = contact_logits.float()
+            bce_raw = F.binary_cross_entropy_with_logits(logits_f, target_hm, reduction="none")
+            bce_weighted = bce_raw * (1.0 + 5.0 * target_hm)
+            hm_loss = _masked_mean(bce_weighted, hm_mask) + 0.0 * logits_f.sum()
+            extra_loss += hm_loss * heatmap_weight
+            extra_loss_dict["scene_contact_heatmap_loss"] = hm_loss
+            with torch.no_grad():
+                extra_loss_dict["scene_contact_peak_prob"] = (
+                    torch.sigmoid(logits_f) * hm_mask.float()
+                ).amax(dim=(1, 2)).mean()
+        else:
+            zero_hm = 0.0 * contact_logits.float().sum()
+            extra_loss += zero_hm
+            extra_loss_dict["scene_contact_heatmap_loss"] = zero_hm
+
+    location_weight = float(_weight_value(weights, "object_location", 0.0))
+    if location_weight > 0 and "object_uv_label" in inputs:
+        from model.losses.object_location import object_location_loss
+        location_loss, supervised = object_location_loss(inputs, model_output_dict)
+        extra_loss += location_weight * location_loss
+        extra_loss_dict["object_location_loss"] = location_loss.detach()
+        extra_loss_dict["object_location_fraction"] = supervised
+
+    cf_weight = float(_weight_value(weights, "cf_text_contrast", 0.0))
+    if cf_weight > 0.0 and isinstance(model_output_dict, dict):
+        cf_loss = model_output_dict.get("cf_contrast_loss")
+        if torch.is_tensor(cf_loss):
+            extra_loss += cf_loss * cf_weight
+            extra_loss_dict["cf_contrast_loss"] = cf_loss.detach()
+            for k in ("cf_neg_pos_ratio", "cf_active_frac"):
+                if torch.is_tensor(model_output_dict.get(k)):
+                    extra_loss_dict[k] = model_output_dict[k].detach()
 
     return extra_loss, extra_loss_dict

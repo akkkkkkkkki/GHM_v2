@@ -1,0 +1,20 @@
+# Scene-Centric v3 Ablation — Variant 2 (From-Scratch 100k on 13-Source Pilot Dataset):
+# Variant 1 (224 High-Res + No XYZ LayerNorm Metric 3D SceneEncoder)
+#   + 3D Scene Contact Heatmap Supervision & Residual Highlight (scene_contact_heatmap_enabled=true)
+#   + Dynamic Verb Losses (frame-to-frame wrist velocity transl_c0_vel + wrist angular delta_global_orient_prev_chordal)
+_base_experiment: pilot_scene_v3a_hi224_noln
+_open_dict_merge: true
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        scene_contact_heatmap_enabled: true
+        scene_contact_max_abs_m: 4.0
+    args:
+      scene_contact_sigma_m: 0.06
+      weights:
+        scene_contact_heatmap: 0.15
+        transl_c0_vel: 1.5
+        delta_global_orient_prev_chordal: 0.20
+        global_orient_c0_rollout_chordal: 0.05

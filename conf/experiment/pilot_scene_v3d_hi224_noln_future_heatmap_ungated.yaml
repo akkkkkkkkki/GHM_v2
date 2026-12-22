@@ -1,0 +1,20 @@
+# Scene-Centric v3 Ablation — Variant 4 / v3d (From-Scratch 100k on Clean MANO-Only 13-Source Set, No EgoDex):
+# Clean Single-Variable Fix 1 on top of v3c (NO Scene RGB/Hand Masking, NO 3D Anchor Readout):
+#   1. UNCHOKES Cross-Attention Residual Gates (`sinkfree_use_residual_gates: false`):
+#      Removes the redundant outer `torch.zeros(1, 1, 1024)` vector multipliers on `ScenePromptGroundingFusion`
+#      and `DecoupledSinkFreeDecoderBlock` (which AdamW weight decay trapped at ~0.02 even at 100k-150k steps),
+#      restoring standard `1.0` Pre-LN Transformer residual connections while preserving `SinkFreeGatedAttention`'s
+#      internal QK-RMSNorm, Zero-Value Sink, and per-head Sigmoid Gate.
+#   2. EXCLUDES 1D biases, LayerNorm/RMSNorm, gates, scales, and sink logits from AdamW weight_decay
+#      (`no_weight_decay_on_1d_and_gates: true`).
+_base_experiment: pilot_scene_v3c_hi224_noln_future_heatmap
+_open_dict_merge: true
+
+model:
+  model_cfg:
+    no_weight_decay_on_1d_and_gates: true
+  pipeline:
+    model_cfg:
+      denoiser:
+        sinkfree_use_residual_gates: false
+        scene_contact_3d_anchor_enabled: false

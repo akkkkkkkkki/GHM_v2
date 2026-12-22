@@ -1,0 +1,12 @@
+# Pure EgoDex (0% MANO GT in training) Round-2 A/B Ablation — Arm B: Option 2 + betas L2 prior + Distal Finger Bone & Pinch Losses
+# - Identical to Arm A plus distal phalanx bone-vector MSE (8.3333333333, matching cr_j3d)
+#   and distal phalanx unit-direction cosine loss (0.005) to sharpen fine-grained fingertip curl & pinch pose
+_base_experiment: ablation_egodex_nomano_r2_opt2_betas
+_open_dict_merge: true
+
+model:
+  pipeline:
+    args:
+      weights:
+        finger_bone_j3d: 8.3333333333
+        finger_bone_dir: 0.005

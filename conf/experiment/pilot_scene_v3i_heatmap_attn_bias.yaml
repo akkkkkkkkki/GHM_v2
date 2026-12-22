@@ -1,0 +1,25 @@
+# Scene-Centric v3i — Heatmap-Guided Scene Attention Bias (Warm-Started from v3h-full 150k, 50k Steps):
+# Directly bridges the gap observed in v3h-full (where the 3D contact heatmap accurately localizes distant
+# target objects like H2O #310 left gray mug and OakInk2 white bottle / red apple, yet the hand motion
+# still drifts back toward center because ~4-8 target patches get diluted among ~248 background patches):
+#   1. `scene_contact_attn_bias_enabled: true`, `scene_contact_attn_bias_init: 4.0`:
+#      - Uses the predicted Left/Right 3D contact heatmap as a learnable per-layer, per-head additive
+#        attention logit bias inside `scene_ca_layers` (6 heads -> Left target, 6 heads -> Right target,
+#        4 heads -> unbiased global scene & mano0 context; 192 scalar params total, zero weight decay).
+#      - Exact 0.0 bias on CFG uncond / recon / scene-dropped samples, idle hands (peak <= 0.10),
+#        invalid depth patches, and appended `mano0` tokens.
+#   2. NO extra auxiliary loss (keeps exact v3h loss recipe).
+#   3. Warm-starts from `v3h-full` 150k milestone (sharpest contact heatmaps + best overall balance).
+_base_experiment: pilot_scene_v3h_token_anchor_all_relabel
+_open_dict_merge: true
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        scene_contact_attn_bias_enabled: true
+        scene_contact_attn_bias_init: 4.0
+
+scheduler:
+  scheduler:
+    T_max: 50000

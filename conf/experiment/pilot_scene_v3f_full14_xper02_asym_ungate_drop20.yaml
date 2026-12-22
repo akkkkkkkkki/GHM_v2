@@ -1,0 +1,37 @@
+# Scene-Centric v3f — Focused Convergence Run Warm-Started from v3c-Full14 (100k), 50k Steps:
+# Fixes the two remaining bottlenecks diagnosed on v3c-Full14 (100k):
+#   1. Rebalances Xperience pseudo-labels: `text120_ego_xperience: 0.20` (reduces Xperience from ~70% to ~26k/epoch
+#      so optical-mocap MANO dominates camera-Z depth stability while preserving HOT3D/H2O open-scene generalization).
+#   2. Asymmetric Text/Target Ungating + 3D Contact Anchor + 20% Text-Conditioned Scene Dropout:
+#      - `sinkfree_ungate_text_target_only: true`: unchokes ONLY `text_ca_layers` & `target_ca` to `1.0` Pre-LN residual,
+#        while keeping `scene_ca_layers` gated so Frame-0 Scene trajectory shortcuts are NOT amplified.
+#      - `scene_contact_3d_anchor_enabled: true`: injects differentiable metric-3D contact anchor into `target_ca` & motion ramp.
+#      - `text_only_drop_scene_prob: 0.20`: drops Scene on 20% of text-bearing training steps ONLY (100% Scene kept at inference!)
+#        so Frame-0 hand-on-old-object RGB+XYZ cannot override counterfactual Text/<TGT> instructions.
+_base_experiment: pilot_scene_v3c_full14_xperience_noegodex
+_open_dict_merge: true
+
+data:
+  train_epoch_sample_rate_by_source:
+    text120_ego_xperience: 0.20
+    text120_ego_arctic: 0.25
+    recon120_ego_arctic: 0.50
+
+model:
+  model_cfg:
+    no_weight_decay_on_1d_and_gates: true
+    condition_mask:
+      generation_cfg_states:
+        text_only_drop_scene_prob: 0.20
+  pipeline:
+    model_cfg:
+      denoiser:
+        sinkfree_use_residual_gates: true
+        sinkfree_ungate_text_target_only: true
+        scene_contact_3d_anchor_enabled: true
+        scene_contact_3d_anchor_power: 4.0
+        scene_contact_3d_anchor_ramp_frames: 24
+
+scheduler:
+  scheduler:
+    T_max: 50000

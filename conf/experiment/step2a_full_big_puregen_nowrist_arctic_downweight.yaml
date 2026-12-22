@@ -1,0 +1,17 @@
+# Full 16-Source Route-A PureGen No-Wrist with Clean ARCTIC Downweighting:
+# - Inherits step2a_full_big_puregen_nowrist (all 16 training sources, text_stripped_prob=0.5,
+#   Route A ScenePromptGroundingFusion + SinkFreeGatedAttention, text_wrist_scene=0.0, mask_scene_prob=0.0)
+# - Fixes ARCTIC's 56.3x sliding-window amplification (270 whiteboard clips -> 15,212 text120 windows + 1,636 recon120 chunks)
+#   by setting train_allow_sub_sequence_epoch_sample_rate=true and downweighting BOTH ARCTIC sources ~20x:
+#     * text120_ego_arctic: 0.035  (15,212 -> ~532 windows/epoch, ~2 rotating windows per sequence instead of 56.3)
+#     * recon120_ego_arctic: 0.15  (1,636  -> ~245 chunks/epoch, rotating across epochs instead of 1,636)
+#     * text120_ego_egodex: 0.37   (unchanged from baseline)
+_base_experiment: step2a_full_big_puregen_nowrist
+_open_dict_merge: true
+
+data:
+  train_allow_sub_sequence_epoch_sample_rate: true
+  train_epoch_sample_rate_by_source:
+    text120_ego_egodex: 0.37
+    text120_ego_arctic: 0.035
+    recon120_ego_arctic: 0.15

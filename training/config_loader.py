@@ -94,15 +94,6 @@ def maybe_merge_experiment_config(cfg, exp_name: str | None):
                     remove_sources[split] = OmegaConf.to_container(removed, resolve=False)
 
         merged = OmegaConf.merge(base, current)
-        for split, appended in append_sources.items():
-            source_key = f"{split}_sources"
-            inherited = merged.data.get(source_key) or []
-            inherited = OmegaConf.to_container(inherited, resolve=False)
-            if not isinstance(inherited, list) or not isinstance(appended, list):
-                raise TypeError(
-                    f"data.{source_key} and data._append_{split}_sources must both be lists"
-                )
-            merged.data[source_key] = OmegaConf.create([*inherited, *appended])
         for split, removed in remove_sources.items():
             source_key = f"{split}_sources"
             inherited = merged.data.get(source_key) or []
@@ -129,10 +120,30 @@ def maybe_merge_experiment_config(cfg, exp_name: str | None):
                     if not (isinstance(source, dict) and str(source.get("name")) in remove_names)
                 ]
             )
+        for split, appended in append_sources.items():
+            source_key = f"{split}_sources"
+            inherited = merged.data.get(source_key) or []
+            inherited = OmegaConf.to_container(inherited, resolve=False)
+            if not isinstance(inherited, list) or not isinstance(appended, list):
+                raise TypeError(
+                    f"data.{source_key} and data._append_{split}_sources must both be lists"
+                )
+            merged.data[source_key] = OmegaConf.create([*inherited, *appended])
         return merged
 
     exp_path = resolve_path(exp_name)
-    return OmegaConf.merge(cfg, load_experiment(exp_path))
+    exp_cfg = load_experiment(exp_path)
+    allow_open_dict = bool(exp_cfg.pop("_open_dict_merge", False))
+    if allow_open_dict:
+        from omegaconf import open_dict
+
+        was_struct = OmegaConf.is_struct(cfg)
+        with open_dict(cfg):
+            merged_cfg = OmegaConf.merge(cfg, exp_cfg)
+        if was_struct:
+            OmegaConf.set_struct(merged_cfg, True)
+        return merged_cfg
+    return OmegaConf.merge(cfg, exp_cfg)
 
 
 def validate_required_paths(cfg) -> None:
@@ -300,6 +311,12 @@ def parse_args() -> argparse.Namespace:
         help="Optional short experiment name that will be embedded into the output directory.",
     )
     parser.add_argument(
+        "--output-root",
+        type=str,
+        default=None,
+        help="Optional root directory under which runs/<run_name> is created (overrides paths.output_dir).",
+    )
+    parser.add_argument(
         "--note",
         type=str,
         default=None,
@@ -404,6 +421,8 @@ def build_cfg(args: argparse.Namespace):
         cfg.runtime.precision = args.precision
     if args.devices is not None:
         cfg.runtime.devices = args.devices
+    if args.output_root is not None:
+        cfg.paths.output_dir = args.output_root
 
     if (
         cfg.scheduler.get("interval", "epoch") == "epoch"

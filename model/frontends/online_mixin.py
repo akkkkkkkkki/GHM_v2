@@ -73,6 +73,7 @@ class OnlineFrontendMixin:
         )
         factor_by_source = cfg.get("rescale_factor_by_visual_condition")
         selected_sources = batch.get("visual_condition_source")
+        normalized_flags = batch.get("bbx_xys_v6_1p5x_normalized")
         if factor_by_source is None or selected_sources is None:
             return torch.full((batch_size,), default_factor, dtype=torch.float32)
 
@@ -89,8 +90,22 @@ class OnlineFrontendMixin:
                 f"expected={batch_size}, got={len(selected_sources)}"
             )
 
+        if torch.is_tensor(normalized_flags):
+            norm_list = [bool(x) for x in normalized_flags.reshape(-1).tolist()]
+        elif isinstance(normalized_flags, (list, tuple)):
+            norm_list = [bool(x) for x in normalized_flags]
+        elif normalized_flags is not None:
+            norm_list = [bool(normalized_flags)] * batch_size
+        else:
+            norm_list = [False] * batch_size
+
         factors = []
-        for source in selected_sources:
+        for idx, source in enumerate(selected_sources):
+            if idx < len(norm_list) and norm_list[idx]:
+                # Sidecar bbx_xys was already scaled to V6 1.5x convention, so
+                # canonical 4/3 rescale yields the nominal 2.0x crop without double-scaling.
+                factors.append(validate_factor(4.0 / 3.0, label="v6_1p5x_canonical_rescale_factor"))
+                continue
             source_name = str(source)
             factor = factor_by_source.get(source_name, default_factor)
             factors.append(

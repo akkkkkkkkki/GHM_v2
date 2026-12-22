@@ -1,0 +1,16 @@
+# Scene-Centric v3h-Full (400k From-Scratch) — Full-Length Training of the v3h Architecture + All 3 Re-Labeled Datasets:
+#   - Same architecture & data recipe as `pilot_scene_v3h_token_anchor_all_relabel`:
+#     * Token-Only 3D Contact Anchor (`scene_contact_3d_anchor_enabled: true`, `scene_contact_3d_anchor_token_only: true`)
+#     * Asymmetric Text/Target Ungating (`text_ca` & `target_ca` = 1.0, `scene_ca` gated)
+#     * 20% Text-Conditioned Scene Dropout (`text_only_drop_scene_prob: 0.20`)
+#     * Kinematic velocity + chordal rotation losses (`transl_c0_vel: 0.75`, `delta_global_orient_prev_chordal: 0.025`)
+#     * `generation_sources_diffusion_only: true` (text sources run single-pass diffusion; recon sources run dual-mode)
+#     * All 3 newly re-labeled datasets (`xperience_semantic_v6_le120_pack`, `arctic_semantic_v6_pack`, `oak_hand_relabel`)
+#   - Trained cleanly FROM SCRATCH for 400,000 steps (LR=1e-4, 4k warmup, cosine T_max=400000),
+#     with milestone snapshots at 15k, 25k, 50k, 75k, 100k, 150k, 200k, 250k, 300k, 350k, 400k.
+_base_experiment: pilot_scene_v3h_token_anchor_all_relabel
+_open_dict_merge: true
+
+scheduler:
+  scheduler:
+    T_max: 400000

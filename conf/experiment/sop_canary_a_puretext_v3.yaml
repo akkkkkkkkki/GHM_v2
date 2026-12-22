@@ -1,0 +1,27 @@
+# SOP Stage-1 Fast Canary (Arm A — Pure Natural-Language Text Only, Zero <u,v> / Zero <TGT> Visual Prompt)
+# Purpose:
+#   Isolate pure natural-language text granularity effectiveness (e.g., Text_V1 vs Text_V2 vs Text_V3)
+#   under the exact same balanced Canary data mix, Scene-v3b 224 metric-3D encoder, and dynamic verb losses as Arm B.
+#   Strips all inline <u,v> tags (text_stripped_prob=1.0) and disables <TGT> target tokens so 100% of spatial
+#   target selection, handedness, and verb execution must be driven by language + ScenePromptGroundingFusion.
+_base_experiment: sop_canary_b_visprompt_3state_v3
+_open_dict_merge: true
+
+data:
+  text_stripped_prob: 1.0
+  text_stripped_prob_by_source:
+    text120_ego_hot3d_hamer_v4: 1.0
+    text120_ego_oakink2clip: 1.0
+    text120_ego_taco: 1.0
+    text120_ego_hoi4d: 1.0
+    text120_ego_arctic: 1.0
+  train_coordinate_sidecar_root: null
+  train_coordinate_text_sidecar_root: null
+  train_coordinate_text_mode: 'off'
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        coord_token_mode: none
+        interleaved_target_mode: none

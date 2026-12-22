@@ -1,0 +1,13 @@
+# Pure EgoDex (0% MANO GT in training) Round-3 Ablation:
+# - Option 2 (mask_palm_6_pip_center) + non-MANO betas L2 prior (0.0005) + distal finger bone & pinch losses
+# - Enables data.normalize_sidecar_bbx_to_v6_1p5x=true so yolo (hamer_rescale_factor=2.0 -> 1.5x)
+#   and gt_aug (hamer_rescale_factor=4/3 -> 1.0x) share the exact same V6 1.5x model bbox convention
+#   across training and Zero-Shot HOT3D validation.
+_base_experiment: ablation_egodex_nomano_r2_opt2_betas_bone
+_open_dict_merge: true
+
+logging:
+  recovery_checkpoint_every_n_train_steps: 1000
+
+data:
+  normalize_sidecar_bbx_to_v6_1p5x: true

@@ -1,0 +1,13 @@
+# Pure EgoDex (0% MANO GT in training) Round-2 A/B Ablation — Arm A: Option 2 + betas L2 prior
+# - Uses winning egodex_cr_j3d_mode=mask_palm_6_pip_center
+# - Adds non-MANO betas L2 shape prior (0.0005 on 0917 normalized loss scale) to prevent ||betas|| bloat
+_base_experiment: ablation_egodex_nomano_opt1_mask5
+_open_dict_merge: true
+
+model:
+  pipeline:
+    args:
+      egodex_cr_j3d_mode: mask_palm_6_pip_center
+      betas_prior_non_mano_only: true
+      weights:
+        betas_prior: 0.0005

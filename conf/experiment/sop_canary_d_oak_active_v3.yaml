@@ -1,0 +1,6 @@
+# Arm D ablation. Only retain unambiguous active OakInk2 windows.
+_base_experiment: sop_canary_d_pure_intext_interleaved_v3
+_open_dict_merge: true
+data:
+  train_window_allowlists:
+    text120_ego_oakink2clip: /inspire/hdd/global_user/ky26130/outputs/gen_hand_v2_sop_eval/oak_hand_relabel/active_s10_20261212/keep.json

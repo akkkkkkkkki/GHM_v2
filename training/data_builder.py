@@ -93,13 +93,17 @@ def collate_single_sequence(batch: list[dict]) -> dict:
 
 
 def build_scene_collate_fn(collate_fn, args: argparse.Namespace):
-    return partial(
-        collate_fn,
+    kwargs = dict(
         scene_resize_short_side=getattr(args, "scene_resize_short_side", None),
         scene_patch_size=getattr(args, "scene_patch_size", 14),
         keep_original_image_keys=getattr(args, "keep_original_image_keys", True),
         keep_original_xyzmap=getattr(args, "keep_original_xyzmap", False),
     )
+    if bool(getattr(args, "scene_xyz_valid_downsample", False)):
+        kwargs["scene_xyz_valid_downsample"] = True
+    if bool(getattr(args, "scene_track_valid_hw", False)):
+        kwargs["scene_track_valid_hw"] = True
+    return partial(collate_fn, **kwargs)
 
 
 def resolve_assembled_split_dir(dataset_name: str, split: str) -> Path:
@@ -905,8 +909,20 @@ def build_hand_dataset(
     coordinate_text_sidecar_missing_policy: str = "disable_coord",
     attach_online_hamer_paths: bool = True,
     is_training_source: bool = True,
+    normalize_sidecar_bbx_to_v6_1p5x: bool | None = None,
 ) -> HandDataset | SlidingWindowHandDataset:
     data_cfg = cfg.get("data")
+    if normalize_sidecar_bbx_to_v6_1p5x is None:
+        normalize_sidecar_bbx_to_v6_1p5x = bool(
+            _optional_bool(
+                data_cfg.get("normalize_sidecar_bbx_to_v6_1p5x")
+                if data_cfg is not None
+                else None,
+                False,
+            )
+        )
+    else:
+        normalize_sidecar_bbx_to_v6_1p5x = bool(normalize_sidecar_bbx_to_v6_1p5x)
     horizontal_flip_augmentation = None
     if is_training_source and data_cfg is not None:
         horizontal_flip_augmentation = data_cfg.get(
@@ -1053,7 +1069,40 @@ def build_hand_dataset(
                 coordinate_text_sidecar_missing_policy
             ),
             horizontal_flip_augmentation=horizontal_flip_augmentation,
+            normalize_sidecar_bbx_to_v6_1p5x=normalize_sidecar_bbx_to_v6_1p5x,
         )
+        if is_training_source and data_cfg is not None:
+            allowlist = (data_cfg.get("train_window_allowlists") or {}).get(dataset_name)
+            if allowlist:
+                from training.window_allowlist import filter_training_windows
+                filter_training_windows(dataset, dataset_name, Path(allowlist))
+            oak_text = data_cfg.get("oak_window_text")
+            if oak_text and dataset_name == "text120_ego_oakink2clip":
+                from dataset.runtime.oak_text_bank import OakTextBank
+                dataset.oak_text_bank = OakTextBank(
+                    oak_text["directory"],
+                    oak_text["variant"],
+                    dataset,
+                    preserve_coord_and_strip=bool(oak_text.get("preserve_coord_and_strip", False)),
+                )
+            xp_v6 = data_cfg.get("xperience_semantic_v6")
+            if xp_v6 and dataset_name == "text120_ego_xperience":
+                from dataset.runtime.xperience_semantic_v6_bank import XperienceSemanticV6Bank
+                dataset.xperience_semantic_v6_bank = XperienceSemanticV6Bank(
+                    xp_v6["directory"],
+                    dataset,
+                    max_leadin_frames=int(xp_v6.get("max_leadin_frames", 10)),
+                    min_window_frames=int(xp_v6.get("min_window_frames", 16)),
+                )
+            arctic_v6 = data_cfg.get("arctic_semantic_v6")
+            if arctic_v6 and dataset_name == "text120_ego_arctic":
+                from dataset.runtime.xperience_semantic_v6_bank import XperienceSemanticV6Bank
+                dataset.xperience_semantic_v6_bank = XperienceSemanticV6Bank(
+                    arctic_v6["directory"],
+                    dataset,
+                    max_leadin_frames=int(arctic_v6.get("max_leadin_frames", 10)),
+                    min_window_frames=int(arctic_v6.get("min_window_frames", 16)),
+                )
         return dataset
 
     dataset = HandDataset(
@@ -1099,6 +1148,7 @@ def build_hand_dataset(
             coordinate_text_sidecar_missing_policy
         ),
         horizontal_flip_augmentation=horizontal_flip_augmentation,
+        normalize_sidecar_bbx_to_v6_1p5x=normalize_sidecar_bbx_to_v6_1p5x,
     )
     if random_tail_epoch_sampling is not None:
         source_lengths = load_lengths_for_hand_dataset(dataset)
@@ -1164,6 +1214,9 @@ def build_train_loader(dataset, args: argparse.Namespace) -> DataLoader:
             num_replicas=world_size,
             rank=rank,
             batch_count_multiple=getattr(args, "train_batch_count_multiple", 1),
+            allow_sub_sequence_sample_rate=bool(
+                getattr(args, "train_allow_sub_sequence_epoch_sample_rate", False)
+            ),
         )
         collate_fn = build_scene_collate_fn(collate_by_length, args)
     else:

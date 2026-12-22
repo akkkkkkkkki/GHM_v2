@@ -1,0 +1,43 @@
+# Scene-Centric v3h — Scheme A (Token-Only 3D Contact Anchor) + ALL Latest Re-Labeled Datasets (Warm-Started from v3g 50k, 50k Steps):
+# Combines v3f's Obj target grounding with v3g's Verb kinematics freedom:
+#   1. `scene_contact_3d_anchor_enabled: true` + `scene_contact_3d_anchor_token_only: true`:
+#      - Removes the static frame-24..119 motion-stream rubber band (`scene_contact_anchor_motion_mlp = None`)
+#      - Keeps ONLY the 2 hand-tagged Left/Right 3D contact tokens in `target_ca` so each motion frame learns
+#        via Cross-Attention when to attend to the 3D contact location (approach) vs verb text (Pour/Lift/Twist).
+#   2. Uses ALL THREE newly re-labeled datasets on shared HDD:
+#      - `text120_ego_xperience`: `xperience_semantic_v6_le120_pack` (13,221 clean segments @ rate=1.0)
+#      - `text120_ego_arctic`: `arctic_semantic_v6_pack` (1,672 clean verb-exact segments @ rate=1.0)
+#      - `text120_ego_oakink2clip`: `active_s10_20261212/keep.json` + `abc_text_20261212` (14,238 active windows,
+#        `preserve_coord_and_strip: true` so <TGT> prompts and text_stripped_prob=0.5 remain intact)
+#   3. Keeps v3g's kinematic velocity losses (`transl_c0_vel: 0.75`, `delta_global_orient_prev_chordal: 0.025`),
+#      asymmetric text/target ungating (1.0), 20% text-only scene dropout, and 224px contact heatmap.
+_base_experiment: pilot_scene_v3g_verb_kinematics
+_open_dict_merge: true
+
+data:
+  arctic_semantic_v6:
+    directory: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/arctic_semantic_v6_pack
+    max_leadin_frames: 10
+    min_window_frames: 16
+  train_window_allowlists:
+    text120_ego_oakink2clip: /inspire/hdd/global_user/ky26130/outputs/gen_hand_v2_sop_eval/oak_hand_relabel/active_s10_20261212/keep.json
+  oak_window_text:
+    directory: /inspire/hdd/global_user/ky26130/outputs/gen_hand_v2_sop_eval/oak_hand_relabel/abc_text_20261212
+    variant: a
+    preserve_coord_and_strip: true
+  train_epoch_sample_rate_by_source:
+    text120_ego_xperience: 1.0
+    text120_ego_arctic: 1.0
+    recon120_ego_arctic: 0.50
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        scene_contact_3d_anchor_enabled: true
+        scene_contact_3d_anchor_token_only: true
+        scene_contact_3d_anchor_power: 4.0
+
+scheduler:
+  scheduler:
+    T_max: 50000

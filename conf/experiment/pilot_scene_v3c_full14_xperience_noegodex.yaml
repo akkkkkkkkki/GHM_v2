@@ -1,0 +1,45 @@
+# Scene-Centric v3c on Full 14 MANO-Only Sources (13 pilot sources + Xperience, NO EgoDex):
+# Warm-started from v3c 100k (224px SceneEncoder + no xyz LayerNorm + Future-Only Active-Hand Contact Heatmap).
+# Excludes EgoDex (kp-only, has_mano=False) and omits cf_text_contrast (verified to hurt zero-shot H2O/OakInk2 at 15k).
+_base_experiment: step2a_full_big_puregen_nowrist
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 2
+  recovery_checkpoint_every_n_train_steps: 5000
+  recovery_checkpoint_save_top_k: 1
+
+data:
+  _remove_train_sources:
+    - text120_ego_egodex
+    - recon120_ego_egodex
+  train_allow_sub_sequence_epoch_sample_rate: true
+  train_epoch_sample_rate_by_source:
+    text120_ego_arctic: 0.25
+    recon120_ego_arctic: 0.50
+
+model:
+  pipeline:
+    scene_encoder:
+      resize_short_side: 224
+      xyz_valid_downsample: true
+      use_xyz_layernorm: false
+      xyz_anchor_enabled: true
+      xyz_anchor_bands: 6
+      xyz_anchor_max_abs_m: 4.0
+      xyz_anchor_zero_init: false
+      spatial_2d_pe_enabled: true
+    model_cfg:
+      denoiser:
+        scene_contact_heatmap_enabled: true
+        scene_contact_max_abs_m: 4.0
+    args:
+      scene_contact_sigma_m: 0.06
+      scene_contact_start_frame: 24
+      scene_contact_idle_hand_disp_m: 0.035
+      weights:
+        scene_contact_heatmap: 0.04
+
+scheduler:
+  scheduler:
+    T_max: 100000

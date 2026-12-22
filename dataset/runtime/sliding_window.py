@@ -79,6 +79,7 @@ class SlidingWindowHandDataset(Dataset):
         coordinate_text_sidecar_root: Path | str | None = None,
         coordinate_text_sidecar_missing_policy: str = "disable_coord",
         horizontal_flip_augmentation: dict[str, Any] | None = None,
+        normalize_sidecar_bbx_to_v6_1p5x: bool = False,
     ) -> None:
         if window_size <= 0:
             raise ValueError(f"window_size must be positive, got {window_size}")
@@ -143,6 +144,7 @@ class SlidingWindowHandDataset(Dataset):
             ),
             defer_coordinate_window_attach=True,
             horizontal_flip_augmentation=None,
+            normalize_sidecar_bbx_to_v6_1p5x=normalize_sidecar_bbx_to_v6_1p5x,
         )
         self.horizontal_flip_augmentation = RandomHorizontalFlipHandSample(
             horizontal_flip_augmentation
@@ -322,7 +324,7 @@ class SlidingWindowHandDataset(Dataset):
         coordinate_text_store = getattr(self, "coordinate_text_store", None)
         if (
             coordinate_text_store is not None
-            and self.coordinate_text_mode == "aligned_coord_text"
+            and self.coordinate_text_mode in {"aligned_coord_text", "interleaved_3state"}
             and not getattr(self.base_dataset, "force_no_text", False)
         ):
             # Geometry and language must describe the same window-start
@@ -364,4 +366,8 @@ class SlidingWindowHandDataset(Dataset):
                 sample,
                 window_start=window.start,
             )
+        if getattr(self, "oak_text_bank", None) is not None:
+            self.oak_text_bank.attach(sample, index)
+        if getattr(self, "xperience_semantic_v6_bank", None) is not None:
+            self.xperience_semantic_v6_bank.attach(sample, index)
         return self.horizontal_flip_augmentation(sample)

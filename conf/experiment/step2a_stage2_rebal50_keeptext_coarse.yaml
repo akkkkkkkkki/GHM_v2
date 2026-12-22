@@ -1,0 +1,20 @@
+# Stage-2 Rebalanced Continuation (Variant 2: Downweight XP & EgoDex to ~50:50 while KEEPING their original captions)
+# - Base: step2a_full_big_puregen_nowrist_arctic_downweight (Route-A <TGT> + ScenePromptGroundingFusion + SinkFreeGated CA)
+# - Exact same rotating epoch sample rates as Variant 1 (~50:50 coarse vs clean),
+#   isolating the effect of stripping vs keeping XP/EgoDex coarse captions.
+_base_experiment: step2a_full_big_puregen_nowrist_arctic_downweight
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 2
+  recovery_checkpoint_every_n_train_steps: 2500
+  recovery_checkpoint_save_top_k: 1
+
+data:
+  train_allow_sub_sequence_epoch_sample_rate: true
+  train_epoch_sample_rate_by_source:
+    text120_ego_xperience: 0.04
+    text120_ego_egodex: 0.12
+    recon120_ego_egodex: 0.30
+    text120_ego_arctic: 0.035
+    recon120_ego_arctic: 0.15

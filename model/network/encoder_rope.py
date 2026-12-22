@@ -43,14 +43,17 @@ class PositionalEncoding(nn.Module):
 
 class RoPEAttention(nn.Module):
     def __init__(self, embed_dim, num_heads, dropout=0.1, attn_chunk_size=None,
-                 camera_prope=False, camera_prope_mode="split"):
+                 camera_prope=False, camera_prope_mode="split", use_rope=True):
         super().__init__()
         self.embed_dim = embed_dim
         self.num_heads = num_heads
         self.head_dim = embed_dim // num_heads
         self.attn_chunk_size = attn_chunk_size
+        self.use_rope = bool(use_rope)
 
         self.camera_prope = bool(camera_prope)
+        if self.camera_prope and not self.use_rope:
+            raise ValueError("Motion camera PRoPE requires use_rope=True")
         if camera_prope_mode not in {"split", "parallel"}:
             raise ValueError(f"Invalid camera_prope_mode: {camera_prope_mode}")
         self.camera_prope_mode = camera_prope_mode
@@ -151,7 +154,7 @@ class RoPEAttention(nn.Module):
                 xk = torch.cat((apply_camera_matrix(xk[..., :d].float(), P_inv),
                                 self.rope.rotate_queries_or_keys(xk[..., d:].float())), dim=-1)
                 xv = torch.cat((apply_camera_matrix(xv[..., :d].float(), P_inv), xv[..., d:].float()), dim=-1)
-        else:
+        elif self.use_rope:
             xq = self.rope.rotate_queries_or_keys(xq)  # B, N, L, C
             xk = self.rope.rotate_queries_or_keys(xk)  # B, N, L_ctx, C
         if attn_mask is not None:
@@ -331,11 +334,13 @@ class DecoderRoPEBlock(nn.Module):
         attn_chunk_size=None,
         use_self_attn=True,
         cross_attn_type="rope",
+        cross_attn_use_rope=True,
         pos_enc_dropout=0.0,
         **block_kwargs,
     ):
         super().__init__()
         self.use_self_attn = use_self_attn
+        self.cross_attn_use_rope = bool(cross_attn_use_rope)
         if self.use_self_attn:
             self.norm1 = nn.LayerNorm(hidden_size, elementwise_affine=True, eps=1e-6)
             self.self_attn = RoPEAttention(
@@ -354,6 +359,7 @@ class DecoderRoPEBlock(nn.Module):
                 num_heads,
                 dropout,
                 attn_chunk_size=attn_chunk_size,
+                use_rope=self.cross_attn_use_rope,
             )
         elif cross_attn_type == "mha":
             self.cross_attn = nn.MultiheadAttention(

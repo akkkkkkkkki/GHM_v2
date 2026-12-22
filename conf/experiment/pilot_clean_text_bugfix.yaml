@@ -1,0 +1,46 @@
+# Fast clean-action pilot with Attention-Sink + Cross-Attention-RoPE + CFG-uncond fixes.
+# Removes the massive/coarse Xperience & EgoDex streams so 10k-20k steps finish in hours
+# and cleanly isolate semantic text/prompt following before adding Scene-Prompt Fusion
+# or Interleaved Visual-Target tokens.
+_base_experiment: 0917_xperience_holoassist_full_big_no_latentact
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 5
+  recovery_checkpoint_every_n_train_steps: 2500
+  recovery_checkpoint_save_top_k: 1
+
+data:
+  _remove_train_sources:
+    - text120_ego_xperience
+    - text120_ego_egodex
+    - recon120_ego_egodex
+
+model:
+  model_cfg:
+    # Drop initial GT MANO 50% of the time during training so generation cannot
+    # ignore the prompt via first-frame pose inertia.
+    mano0_dropout_prob: 0.5
+    condition_mask:
+      # Match training-time unconditional state (scene_only, no f_imgseq) to
+      # sampling-time CFG unconditional branch.
+      generation_cfg_states:
+        enabled: true
+        text_scene: 0.55
+        text_wrist_scene: 0.30
+        scene_only: 0.15
+  pipeline:
+    args:
+      cfg_strict_text_uncond: true
+      cfg_consistent_uncond_features: true
+    model_cfg:
+      denoiser:
+        # Bugfix 1: Mask null_coord_token when no coordinate is provided and allow
+        # completely empty context masks to produce exact-zero cross-attention updates.
+        mask_null_coord_token: true
+        allow_empty_context_mask: true
+        # Bugfix 2: Disable cross-modal 1D temporal RoPE in text/scene/context CA
+        # while keeping temporal RoPE inside motion self-attention blocks.
+        text_ca_use_rope: false
+        scene_ca_use_rope: false
+        context_ca_use_rope: false

@@ -368,9 +368,16 @@ def load_external_visual_sidecar(
             result["length"] = int(slice_end - slice_start)
         elif "length" in h5_file.attrs:
             result["length"] = int(h5_file.attrs["length"])
-        for key in ("cache_key", "join_key"):
+        for key in ("cache_key", "join_key", "visual_bbox_source"):
             if key in h5_file.attrs:
                 result[key] = _decode_h5_text_value(h5_file.attrs[key])
+        for float_attr in (
+            "hamer_rescale_factor",
+            "detector_bbox_scale",
+            "gt_bbox_source_bbox_model_expansion",
+        ):
+            if float_attr in h5_file.attrs:
+                result[float_attr] = float(h5_file.attrs[float_attr])
     return result
 
 

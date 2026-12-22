@@ -16,6 +16,10 @@ from model.utils.rotation_conversions import (
     matrix_to_axis_angle,
     rotation_6d_to_matrix,
 )
+from model.losses.common import EGODEX_DATASET_IDS
+from model.losses.common import EGODEX_KNUCKLE_JOINTS
+from model.losses.common import EGODEX_PALM_JOINTS
+from model.losses.common import EGODEX_PIP_ANCHOR_JOINTS
 from model.losses.common import HOT3D_DATASET_IDS
 from model.losses.common import NO_J2D_SUPERVISION_DATASETS
 from model.losses.common import _broadcast_sequence_mask
@@ -46,6 +50,9 @@ from model.losses.common import _masked_sum_and_count
 from model.losses.common import _masked_timestep_weighted_mean
 from model.losses.common import _metric_depth_loss_terms
 from model.losses.common import _override_hot3d_corrected_left_gt_geometry
+from model.losses.common import _resolve_egodex_cr_j3d_mode
+from model.losses.common import FINGER_DISTAL_BONE_PAIRS
+from model.losses.common import FINGER_PINCH_TIP_PAIRS
 from model.losses.common import _rotation_cosine_from_axis_angle
 from model.losses.common import _rotation_cosine_from_matrices
 from model.losses.common import _transl_c0_diffusion_low_noise_selection
@@ -525,18 +532,65 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
 
     mano_cr_mask = hand_mask_3d & image_hand_mask & f_imgseq_input_mask & mano_sample_blh
     jointgt_valid_mask = _get_jointgt_valid_mask(inputs, hand_mask)
-    jointgt_root_valid_mask = jointgt_valid_mask[..., [0]]
+    egodex_cr_mode = _resolve_egodex_cr_j3d_mode(getattr(ppl, "args", {}))
+    egodex_jointgt_mask = None
+    has_egodex_jointgt = False
+    if has_any_jointgt and egodex_cr_mode != "all_21":
+        egodex_jointgt_mask = jointgt_sample_mask & _get_dataset_sample_mask(
+            inputs,
+            EGODEX_DATASET_IDS,
+            B,
+            device,
+        )
+        has_egodex_jointgt = bool(egodex_jointgt_mask.any().item())
+
+    jointgt_anchor_valid_mask = jointgt_valid_mask[..., [0]]
+    gt_cr_anchor = gt_c_j3d[..., :1, :]
+    if has_egodex_jointgt and egodex_cr_mode == "mask_palm_6_pip_center":
+        pip_indices = list(EGODEX_PIP_ANCHOR_JOINTS)
+        pip_valid_mask = jointgt_valid_mask[..., pip_indices].all(
+            dim=-1,
+            keepdim=True,
+        )
+        jointgt_anchor_valid_mask = torch.where(
+            egodex_jointgt_mask[:, None, None, None],
+            pip_valid_mask,
+            jointgt_anchor_valid_mask,
+        )
+        gt_pip_anchor = gt_c_j3d[..., pip_indices, :].mean(dim=-2, keepdim=True)
+        gt_cr_anchor = torch.where(
+            egodex_jointgt_mask[:, None, None, None, None],
+            gt_pip_anchor,
+            gt_cr_anchor,
+        )
+
     jointgt_cr_mask = (
         hand_mask_3d[:, :, :, None]
         & jointgt_valid_mask
-        & jointgt_root_valid_mask
+        & jointgt_anchor_valid_mask
         & jointgt_sample_blh[:, :, :, None]
     )
+    if has_egodex_jointgt:
+        masked_joints = (
+            EGODEX_PALM_JOINTS
+            if egodex_cr_mode == "mask_palm_6_pip_center"
+            else EGODEX_KNUCKLE_JOINTS
+        )
+        egodex_joint_keep = torch.ones(
+            jointgt_valid_mask.shape[-1],
+            dtype=torch.bool,
+            device=device,
+        )
+        egodex_joint_keep[list(masked_joints)] = False
+        jointgt_cr_mask = jointgt_cr_mask & (
+            ~egodex_jointgt_mask[:, None, None, None]
+            | egodex_joint_keep[None, None, None, :]
+        )
     joint_cr_mask = mano_cr_mask[:, :, :, None].expand_as(jointgt_valid_mask) | jointgt_cr_mask
     joint_cr_mask = (
         joint_cr_mask
         & torch.isfinite(gt_c_j3d).all(dim=-1)
-        & torch.isfinite(gt_c_j3d[..., :1, :]).all(dim=-1)
+        & torch.isfinite(gt_cr_anchor).all(dim=-1)
     )
 
     global_orient_c_weight = float(_weight_value(weights, "global_orient_c", 0.0))
@@ -564,12 +618,103 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
         extra_loss_dict["global_orient_c_error_deg"] = global_orient_c_error_deg
 
     if _weight_value(weights, "cr_j3d", 0.0) > 0.0: # camera relative
-        pred_cr_j3d = pred_c_j3d - pred_c_j3d[..., :1, :]
-        gt_cr_j3d = gt_c_j3d - gt_c_j3d[..., :1, :]
+        pred_cr_anchor = pred_c_j3d[..., :1, :]
+        if has_egodex_jointgt and egodex_cr_mode == "mask_palm_6_pip_center":
+            pred_pip_anchor = pred_c_j3d[
+                ..., list(EGODEX_PIP_ANCHOR_JOINTS), :
+            ].mean(dim=-2, keepdim=True)
+            pred_cr_anchor = torch.where(
+                egodex_jointgt_mask[:, None, None, None, None],
+                pred_pip_anchor,
+                pred_cr_anchor,
+            )
+        pred_cr_j3d = pred_c_j3d - pred_cr_anchor
+        gt_cr_j3d = torch.nan_to_num(
+            gt_c_j3d - gt_cr_anchor,
+            nan=0.0,
+            posinf=0.0,
+            neginf=0.0,
+        )
         cr_j3d_loss = F.mse_loss(pred_cr_j3d, gt_cr_j3d, reduction="none")
         cr_j3d_loss = _masked_mean(cr_j3d_loss, joint_cr_mask[..., None])
         extra_loss += cr_j3d_loss * _weight_value(weights, "cr_j3d", 0.0)
         extra_loss_dict["cr_j3d_loss"] = cr_j3d_loss
+
+    finger_bone_j3d_weight = float(_weight_value(weights, "finger_bone_j3d", 0.0))
+    finger_bone_dir_weight = float(_weight_value(weights, "finger_bone_dir", 0.0))
+    if finger_bone_j3d_weight > 0.0 or finger_bone_dir_weight > 0.0:
+        all_bone_pairs = FINGER_DISTAL_BONE_PAIRS + FINGER_PINCH_TIP_PAIRS
+        num_phalanx = len(FINGER_DISTAL_BONE_PAIRS)
+        parent_idx = [p for p, _ in all_bone_pairs]
+        child_idx = [c for _, c in all_bone_pairs]
+
+        pred_vecs = pred_c_j3d[..., child_idx, :] - pred_c_j3d[..., parent_idx, :]
+        gt_vecs_raw = gt_c_j3d[..., child_idx, :] - gt_c_j3d[..., parent_idx, :]
+        gt_vecs_finite = torch.isfinite(gt_vecs_raw).all(dim=-1)
+        gt_vecs = torch.nan_to_num(gt_vecs_raw, nan=0.0, posinf=0.0, neginf=0.0)
+
+        jointgt_pair_valid = (
+            hand_mask_3d[:, :, :, None]
+            & jointgt_sample_blh[:, :, :, None]
+            & jointgt_valid_mask[..., parent_idx]
+            & jointgt_valid_mask[..., child_idx]
+        )
+        pair_mask = (
+            mano_cr_mask[:, :, :, None].expand_as(jointgt_pair_valid)
+            | jointgt_pair_valid
+        ) & gt_vecs_finite
+
+        if finger_bone_j3d_weight > 0.0:
+            bone_mse = F.mse_loss(pred_vecs, gt_vecs, reduction="none")
+            finger_bone_j3d_loss = _masked_mean(bone_mse, pair_mask[..., None])
+            extra_loss += finger_bone_j3d_loss * finger_bone_j3d_weight
+            extra_loss_dict["finger_bone_j3d_loss"] = finger_bone_j3d_loss
+
+        if finger_bone_dir_weight > 0.0:
+            pred_phalanx = pred_vecs[..., :num_phalanx, :]
+            gt_phalanx = gt_vecs[..., :num_phalanx, :]
+            phalanx_len_ok = gt_phalanx.norm(dim=-1) > 1e-4
+            phalanx_mask = pair_mask[..., :num_phalanx] & phalanx_len_ok
+            cos_sim = F.cosine_similarity(
+                pred_phalanx,
+                gt_phalanx,
+                dim=-1,
+                eps=1e-6,
+            ).clamp(-1.0, 1.0)
+            finger_bone_dir_loss = _masked_mean(
+                (1.0 - cos_sim).clamp_min(0.0),
+                phalanx_mask,
+            )
+            extra_loss += finger_bone_dir_loss * finger_bone_dir_weight
+            extra_loss_dict["finger_bone_dir_loss"] = finger_bone_dir_loss
+            with torch.no_grad():
+                safe_cos = cos_sim.detach().clamp(-1.0 + 1e-6, 1.0 - 1e-6)
+                extra_loss_dict["finger_bone_angle_deg"] = _masked_mean(
+                    torch.rad2deg(torch.acos(safe_cos)),
+                    phalanx_mask,
+                )
+
+    betas_prior_weight = float(_weight_value(weights, "betas_prior", 0.0))
+    if betas_prior_weight > 0.0 and "betas" in decode_dict:
+        pred_betas = decode_dict["betas"].float()
+        non_mano_only = bool(
+            getattr(ppl, "args", {}).get("betas_prior_non_mano_only", True)
+        )
+        betas_hand_mask = (
+            hand_mask & (~mano_sample_blh) if non_mano_only else hand_mask
+        )
+        betas_hand_mask = betas_hand_mask & torch.isfinite(pred_betas).all(dim=-1)
+        betas_prior_loss = _masked_mean(
+            pred_betas.pow(2),
+            betas_hand_mask[..., None],
+        )
+        extra_loss += betas_prior_loss * betas_prior_weight
+        extra_loss_dict["betas_prior_loss"] = betas_prior_loss
+        with torch.no_grad():
+            extra_loss_dict["pred_betas_norm"] = _masked_mean(
+                torch.linalg.norm(pred_betas.detach(), dim=-1),
+                betas_hand_mask,
+            )
 
     canonical_j3d_weight = float(
         _weight_value(weights, "canonical_j3d", 0.0)
@@ -662,16 +807,20 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
                 safe_bbx_xys,
                 inputs["K_fullimg"],
             )
+            pred_root_offset_c = (
+                pred_c_j3d[..., 0, :] - pred_mano_params_c["transl"]
+            ).detach().to(device=device, dtype=pred_transl_c.dtype)
+            pred_root_c = pred_transl_c + pred_root_offset_c
             gt_root_c = inputs["joints_3d_c"][..., 0, :].to(device=device, dtype=pred_transl_c.dtype)
             root_valid_mask = jointgt_valid_mask[..., 0]
             valid_mask = (
                 (inputs["bbx_xys"][..., 2] > 0)
-                & torch.isfinite(pred_transl_c).all(dim=-1)
+                & torch.isfinite(pred_root_c).all(dim=-1)
                 & torch.isfinite(gt_root_c).all(dim=-1)
                 & (gt_root_c[..., 2] > 0.05)
                 & root_valid_mask
             )
-            jointgt_transl_loss = F.mse_loss(pred_transl_c, gt_root_c, reduction="none")
+            jointgt_transl_loss = F.mse_loss(pred_root_c, gt_root_c, reduction="none")
             jointgt_transl_mask = (
                 hand_mask_3d
                 & image_hand_mask
@@ -722,10 +871,17 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
             )
 
         if has_any_jointgt:
-            jointgt_target_transl_c = inputs["joints_3d_c"][..., 0, :].to(
+            jointgt_wrist_c = inputs["joints_3d_c"][..., 0, :].to(
                 device=pred_transl_c.device,
                 dtype=pred_transl_c.dtype,
             )
+            pred_root_offset_c = (
+                pred_c_j3d[..., 0, :] - pred_transl_c
+            ).detach().to(
+                device=pred_transl_c.device,
+                dtype=pred_transl_c.dtype,
+            )
+            jointgt_target_transl_c = jointgt_wrist_c - pred_root_offset_c
             target_transl_c = torch.where(
                 jointgt_sample_blh[..., None],
                 jointgt_target_transl_c,
@@ -735,8 +891,9 @@ def compute_extra_incam_loss(inputs, outputs, ppl, mode):
                 common_depth_mask
                 & jointgt_sample_blh
                 & jointgt_valid_mask[..., 0]
-                & torch.isfinite(jointgt_target_transl_c).all(dim=-1)
-                & (jointgt_target_transl_c[..., 2] > 0.05)
+                & torch.isfinite(jointgt_wrist_c).all(dim=-1)
+                & torch.isfinite(pred_root_offset_c).all(dim=-1)
+                & (jointgt_wrist_c[..., 2] > 0.05)
             )
 
         depth_supervision_mask &= torch.isfinite(pred_transl_c).all(dim=-1)

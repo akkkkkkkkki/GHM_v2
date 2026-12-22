@@ -1,0 +1,31 @@
+# Full 16-source mainline recipe with Attention-Sink + Cross-Attention-RoPE + CFG-uncond fixes.
+# State-dict keys remain 100% identical to 0917 Full-big, supporting both scratch training
+# and warm-start (--weights-only-ckpt-path) from step00380000.ckpt / step00580000.ckpt.
+_base_experiment: 0917_xperience_holoassist_full_big_no_latentact
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 2
+  recovery_checkpoint_every_n_train_steps: 5000
+  recovery_checkpoint_save_top_k: 1
+
+model:
+  model_cfg:
+    mano0_dropout_prob: 0.5
+    condition_mask:
+      generation_cfg_states:
+        enabled: true
+        text_scene: 0.55
+        text_wrist_scene: 0.30
+        scene_only: 0.15
+  pipeline:
+    args:
+      cfg_strict_text_uncond: true
+      cfg_consistent_uncond_features: true
+    model_cfg:
+      denoiser:
+        mask_null_coord_token: true
+        allow_empty_context_mask: true
+        text_ca_use_rope: false
+        scene_ca_use_rope: false
+        context_ca_use_rope: false

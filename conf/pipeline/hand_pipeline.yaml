@@ -71,6 +71,13 @@ args:
     mode: disabled
     dataset_ids: [hot3d, hot3dclip]
 
+  # EgoDex camera-relative 3D joint supervision mode:
+  # "mask_palm_6_pip_center" (default, masks [0,1,5,9,13,17] & centers on 4 PIPs),
+  # "mask_knuckles_5", or "all_21".
+  egodex_cr_j3d_mode: mask_palm_6_pip_center
+  # When weights.betas_prior > 0, apply L2 shape prior only to ~has_mano samples.
+  betas_prior_non_mano_only: true
+
   diffusion_xstart_mix:
     enabled: false
     prob: 0.25
@@ -150,6 +157,9 @@ args:
       touch: 0.0
       pred_gv_go_transl_c0: 0.0
       anatomy: 0.0
+      betas_prior: 0.0
+      finger_bone_j3d: 0.0
+      finger_bone_dir: 0.0
 
 # Denoiser args (for accessing in main model)
 args_denoiser:

@@ -1,0 +1,54 @@
+# SOP Stage-1 Fast Canary (Arm B — Recommended Multimodal Baseline: Text + 3-State <TGT> Visual+3D Prompt)
+# Purpose:
+#   Rapid (~1.6-2.0h on 8xH100/H200 for 12k steps) high-signal A/B screening of text annotations
+#   and visual prompt designs without no-text stream dilution or 380k warm-start gate starvation.
+# Key Design:
+#   - Inherits Scene-v3a (224px high-res + use_xyz_layernorm=false metric 3D, WITHOUT v3b's over-smoothing wrist velocity loss)
+#   - Removes all 7 no-text recon120_* streams and 0%-handedness HoloAssist stream
+#   - Uses pure diffusion generation (train_modes=[diffusion], text_wrist_scene=0.0, mano0_dropout_prob=0.5)
+#   - Balances rotating epoch sample rates across clean multi-object / multi-verb text streams
+_base_experiment: pilot_scene_v3a_hi224_noln
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 10
+  recovery_checkpoint_every_n_train_steps: 3000
+  recovery_checkpoint_save_top_k: 1
+
+data:
+  _remove_train_sources:
+    - text120_ego_holoassist_no_latentact_tasks_test
+    - recon120_ego_arctic
+    - recon120_ego_hoi4d
+    - recon120_ego_hot3d_hamer_v4
+    - recon120_ego_oakink2clip
+    - recon120_ego_oakink2clip_validall
+    - recon120_ego_taco
+    - recon120_ego_hot3d_aria_v3_raw_train
+  train_allow_sub_sequence_epoch_sample_rate: true
+  train_coordinate_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_coord_v2_reproj
+  train_coordinate_text_sidecar_root: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/sliding_interleaved_prompt_v2_reproj
+  train_coordinate_text_mode: interleaved_3state
+  train_epoch_sample_rate_by_source:
+    text120_ego_hot3d_hamer_v4: 1.0
+    text120_ego_taco: 1.0
+    text120_ego_oakink2clip: 0.25
+    text120_ego_hoi4d: 0.25
+    text120_ego_arctic: 0.20
+
+model:
+  model_cfg:
+    train_modes:
+      - diffusion
+    generation_sources_diffusion_only: true
+    mano0_dropout_prob: 0.5
+    condition_mask:
+      generation_cfg_states:
+        enabled: true
+        text_scene: 0.85
+        text_wrist_scene: 0.0
+        scene_only: 0.15
+
+scheduler:
+  scheduler:
+    T_max: 12000

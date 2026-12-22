@@ -1,0 +1,37 @@
+# Scene-Centric v3g — Verb Kinematics + Re-Labeled Xperience Semantic V6 (Warm-Started from v3f 50k, 50k Steps):
+# Directly targets the two causes of muted Pour / Twist / Unscrew / Lift verbs found in v3f (50k):
+#   1. Replaces raw noisy Xperience (132k @ 0.20) with `xperience_semantic_v6_20261212/current`
+#      (~12.9k clean <=120f semantic segments with exact action boundaries, valid_left_right=[1,1],
+#       pixel-exact native-depth Frame-0 scene alignment, and precomputed T5-3B verb captions @ rate=1.0).
+#   2. Disables static 3D anchor pinning (`scene_contact_3d_anchor_enabled: false`) so post-contact
+#      Lift / Tilt-Pour / Slide / Unscrew motions are no longer glued to the Frame-0 object surface,
+#      while keeping v3f's asymmetric text/target ungating (1.0), 20% text-only scene dropout, and 224px heatmap.
+#   3. Activates frame-to-frame kinematic velocity losses:
+#      - `transl_c0_vel: 0.75` (frame-to-frame 3D wrist translation velocity -> Lift vs Slide)
+#      - `delta_global_orient_prev_chordal: 0.025` (frame-to-frame wrist rotation velocity -> Pour vs Twist/Unscrew)
+_base_experiment: pilot_scene_v3f_full14_xper02_asym_ungate_drop20
+_open_dict_merge: true
+
+data:
+  xperience_semantic_v6:
+    directory: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/xperience_semantic_v6_le120_pack
+    max_leadin_frames: 10
+    min_window_frames: 16
+  train_epoch_sample_rate_by_source:
+    text120_ego_xperience: 1.0
+    text120_ego_arctic: 0.25
+    recon120_ego_arctic: 0.50
+
+model:
+  pipeline:
+    model_cfg:
+      denoiser:
+        scene_contact_3d_anchor_enabled: false
+    args:
+      weights:
+        transl_c0_vel: 0.75
+        delta_global_orient_prev_chordal: 0.025
+
+scheduler:
+  scheduler:
+    T_max: 50000

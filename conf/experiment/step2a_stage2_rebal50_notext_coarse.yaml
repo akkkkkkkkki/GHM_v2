@@ -1,0 +1,52 @@
+# Stage-2 Rebalanced Continuation (Variant 1: Strip coarse XP & EgoDex captions -> motion/infill replay only)
+# - Base: step2a_full_big_puregen_nowrist_arctic_downweight (Route-A <TGT> + ScenePromptGroundingFusion + SinkFreeGated CA)
+# - Rotating epoch sample rates (~50:50 coarse replay vs clean semantic/spatial sources):
+#     * text120_ego_xperience: 0.04  (~2.42M -> ~96.8k rotating windows/epoch)
+#     * text120_ego_egodex:    0.12  (~11.8k rotating windows/epoch)
+#     * recon120_ego_egodex:   0.30  (~25.8k rotating windows/epoch)
+#     * text120_ego_arctic:    0.035 (~532 rotating windows/epoch)
+#     * recon120_ego_arctic:   0.15  (~245 rotating windows/epoch)
+# - Strips coarse task-level captions from text120_ego_xperience & text120_ego_egodex (force_no_text: true)
+#   while preserving canonical source names so all existing length/sidecar/scene caches hit 100%.
+_base_experiment: step2a_full_big_puregen_nowrist_arctic_downweight
+_open_dict_merge: true
+
+logging:
+  checkpoint_every_n_epochs: 2
+  recovery_checkpoint_every_n_train_steps: 2500
+  recovery_checkpoint_save_top_k: 1
+
+data:
+  train_allow_sub_sequence_epoch_sample_rate: true
+  train_epoch_sample_rate_by_source:
+    text120_ego_xperience: 0.04
+    text120_ego_egodex: 0.12
+    recon120_ego_egodex: 0.30
+    text120_ego_arctic: 0.035
+    recon120_ego_arctic: 0.15
+  _remove_train_sources:
+    - text120_ego_egodex
+    - text120_ego_xperience
+  _append_train_sources:
+    - name: text120_ego_egodex
+      data_dir: /inspire/hdd/global_user/ky26130/gen_hand_offline_data/gen_hand/mano_hand_transl_v6/egodex/train
+      max_frames: 120
+      force_no_text: true
+      text_stripped_prob: null
+    - name: text120_ego_xperience
+      data_dir: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/main/train
+      max_frames: 120
+      min_frames: 60
+      sequence_length_manifest: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/manifests/xperience_actions.jsonl
+      force_no_text: true
+      text_stripped_prob: null
+      visual_condition:
+        sampling: per_sample
+        choices:
+          - name: yolo
+            type: sidecar
+            root: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/sidecars/yolo
+            probability: 1.0
+            required: true
+      external_scene_root: ${oc.env:XPERIENCE_ROOT,/inspire/hdd/global_user/ky26130/xperience}/sidecars/native_depth
+      external_scene_required: true

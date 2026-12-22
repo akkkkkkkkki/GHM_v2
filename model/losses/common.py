@@ -19,6 +19,34 @@ from model.utils.rotation_conversions import (
 
 NO_J2D_SUPERVISION_DATASETS = frozenset({"egodex", "show3d"})
 HOT3D_DATASET_IDS = frozenset({"hot3d", "hot3dclip"})
+EGODEX_DATASET_IDS = frozenset({"egodex"})
+EGODEX_KNUCKLE_JOINTS = (1, 5, 9, 13, 17)
+EGODEX_PALM_JOINTS = (0, 1, 5, 9, 13, 17)
+EGODEX_PIP_ANCHOR_JOINTS = (6, 10, 14, 18)
+VALID_EGODEX_CR_J3D_MODES = frozenset(
+    {"mask_knuckles_5", "mask_palm_6_pip_center", "all_21"}
+)
+# Pure distal finger phalanx bone pairs (parent -> child) and thumb-to-fingertip
+# pinch pairs. None of the 6 non-isomorphic palm/knuckle joints (0,1,5,9,13,17)
+# appear here, making them safe for ARKit/EgoDex joint-only supervision.
+FINGER_DISTAL_BONE_PAIRS = (
+    (2, 3),
+    (3, 4),
+    (6, 7),
+    (7, 8),
+    (10, 11),
+    (11, 12),
+    (14, 15),
+    (15, 16),
+    (18, 19),
+    (19, 20),
+)
+FINGER_PINCH_TIP_PAIRS = (
+    (4, 8),
+    (4, 12),
+    (4, 16),
+    (4, 20),
+)
 
 
 _MASKED_MEAN_GROUP_SIZE = ContextVar("masked_mean_group_size", default=0)
@@ -656,6 +684,23 @@ def _get_j2d_supervision_sample_mask(inputs, B, device):
         B,
         device,
     )
+
+
+def _resolve_egodex_cr_j3d_mode(args):
+    mode = None
+    if hasattr(args, "get"):
+        mode = args.get("egodex_cr_j3d_mode")
+    elif args is not None:
+        mode = getattr(args, "egodex_cr_j3d_mode", None)
+    if mode is None:
+        return "mask_palm_6_pip_center"
+    normalized = str(mode).strip().lower()
+    if normalized not in VALID_EGODEX_CR_J3D_MODES:
+        raise ValueError(
+            f"Unknown egodex_cr_j3d_mode: {mode!r}; expected one of "
+            f"{sorted(VALID_EGODEX_CR_J3D_MODES)}"
+        )
+    return normalized
 
 
 def _get_jointgt_valid_mask(inputs, hand_mask, confidence_threshold=0.2):

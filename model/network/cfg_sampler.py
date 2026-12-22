@@ -66,6 +66,9 @@ class ClassifierFreeSampleModel:
                 self.model.set_attention_branch("conditional")
         outputs = dict()
         for k in out:
+            if not torch.is_tensor(out[k]) or not torch.is_floating_point(out[k]):
+                outputs[k] = out[k]
+                continue
             outputs[k] = out_uncond[k] + y["scale"] * (out[k] - out_uncond[k]) # cfg的真正实现
         return outputs
 

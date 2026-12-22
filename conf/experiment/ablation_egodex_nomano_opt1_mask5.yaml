@@ -1,0 +1,63 @@
+# Pure EgoDex (0% MANO GT in training) A/B Ablation — Arm 1: Option 1 (mask_knuckles_5)
+# - Trains ONLY on text120_ego_egodex + recon120_ego_egodex (has_mano=False, 3D keypoints only)
+# - Evaluates Zero-Shot on HOT3D true MANO validation sets (val_sources from 0917 full_big)
+# - Includes 9.6 cm physical-wrist transl_c alignment fix + egodex_cr_j3d_mode=mask_knuckles_5
+_base_experiment: 0917_xperience_holoassist_full_big_no_latentact
+_open_dict_merge: true
+
+logging:
+  save_top_k: 6
+  checkpoint_every_n_epochs: 2
+  recovery_checkpoint_every_n_train_steps: 2500
+  recovery_checkpoint_save_top_k: 1
+
+val:
+  batch_size: 8
+  check_val_every_n_epoch: 1
+
+data:
+  _remove_train_sources:
+    - text120_ego_hot3d_hamer_v4
+    - text120_ego_oakink2clip
+    - text120_ego_taco
+    - text120_ego_hoi4d
+    - text120_ego_arctic
+    - recon120_ego_arctic
+    - recon120_ego_hoi4d
+    - recon120_ego_hot3d_hamer_v4
+    - recon120_ego_oakink2clip
+    - recon120_ego_oakink2clip_validall
+    - recon120_ego_taco
+    - recon120_ego_hot3d_aria_v3_raw_train
+    - text120_ego_xperience
+    - text120_ego_holoassist_no_latentact_tasks_test
+  train_allow_sub_sequence_epoch_sample_rate: true
+  train_epoch_sample_rate_by_source:
+    text120_ego_egodex: 0.50
+    recon120_ego_egodex: 0.50
+
+model:
+  model_cfg:
+    mano0_dropout_prob: 0.5
+    condition_mask:
+      generation_cfg_states:
+        enabled: true
+        text_scene: 0.55
+        text_wrist_scene: 0.30
+        scene_only: 0.15
+  pipeline:
+    args:
+      egodex_cr_j3d_mode: mask_knuckles_5
+      cfg_strict_text_uncond: true
+      cfg_consistent_uncond_features: true
+    model_cfg:
+      denoiser:
+        mask_null_coord_token: true
+        allow_empty_context_mask: true
+        text_ca_use_rope: false
+        scene_ca_use_rope: false
+        context_ca_use_rope: false
+
+scheduler:
+  scheduler:
+    T_max: 80000

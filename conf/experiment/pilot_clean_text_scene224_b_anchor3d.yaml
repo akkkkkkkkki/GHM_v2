@@ -1,0 +1,14 @@
+# Option B: Scene resolution 224 + valid-depth (z>0) masked area downsampling
+# + zero-initialized metric 3D patch-center anchor (XYZ mean + std + valid ratio)
+# + zero-initialized continuous 2D (u, v) SinCos positional encoding.
+_base_experiment: pilot_clean_text_bugfix
+_open_dict_merge: true
+
+model:
+  pipeline:
+    scene_encoder:
+      resize_short_side: 224
+      xyz_valid_downsample: true
+      xyz_anchor_enabled: true
+      xyz_anchor_bands: 6
+      spatial_2d_pe_enabled: true
